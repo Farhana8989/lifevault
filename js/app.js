@@ -85,7 +85,16 @@ function highlightNav(routeName) {
   }
 }
 
+// The service worker caches the app so it opens with no network. Failure is harmless: the app still works online.
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('sw.js').catch((error) => {
+    console.warn('Offline support could not be enabled.', error);
+  });
+}
+
 async function boot() {
+  registerServiceWorker();
   const outlet = document.getElementById('app');
   try {
     await openDatabase();
