@@ -604,3 +604,35 @@ input[type="password"] {
 
 .settings-row { display: grid; gap: 6px; max-width: 320px; }
 .settings-row select { min-height: 44px; }
+
+/* ---------- Settings sections ---------- */
+.stack { display: grid; gap: 16px; max-width: 520px; margin-top: 12px; }
+
+.check-stack { display: grid; gap: 4px; }
+
+.disclosure {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.disclosure > summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+.disclosure > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.form-status { margin: 0; font-size: 0.9375rem; color: var(--muted); }
+.form-status-ok { color: var(--status-valid); }
+.form-status-error { color: var(--status-expired); }
+
+.member-list { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid var(--border); }
+.member-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.member-item > .file-head + div { margin-top: 12px; }
+
+.check-stack label.check { min-height: 36px; }

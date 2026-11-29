@@ -155,7 +155,9 @@ On app open, and every 60 minutes while it's open:
 - **At rest:** each `documents` row stores `{ id, category, expiryDate, updatedAt, iv, data }`, where `data` is the AES-GCM ciphertext of the full record. `category` and `expiryDate` stay in clear so the indexes still work; they reveal no personal details. File blobs are encrypted the same way.
 - **In memory:** the key is held only in a module variable, never stored. It's cleared on lock, and the app locks after `lockMinutes` of inactivity.
 - **Forgotten PIN:** can't be recovered by design. The UI must warn the user and encourage an encrypted backup.
-- PIN is 6 digits minimum. After 5 wrong attempts, add a 30-second delay.
+- PIN is 8 digits minimum (raised from 6 in Phase 8; existing 6-digit PINs still unlock). After 5 wrong attempts, add a 30-second delay.
+- The PIN can be changed from Settings. Changing it re-encrypts all data with the new key in one transaction.
+- A forgotten PIN cannot be recovered. The recovery path is an encrypted backup (section 9): clear this site's data, set a new PIN, then restore.
 
 ## 9. Backup format (Phase 8)
 

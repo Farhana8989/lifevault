@@ -1,7 +1,7 @@
 // PIN lock (PLAN.md section 8): first-time setup, the lock screen, wrong-PIN throttling, and auto-lock.
 
 import {
-  getSetting, setSetting, enableEncryption, unlockDatabase, isUnlocked,
+  getSetting, setSetting, enableEncryption, rekeyDatabase, unlockDatabase, isUnlocked,
 } from './db.js';
 import { deriveKey, newSalt, sealBytes, openBytes, encodeText, decodeText } from './crypto.js';
 import { el } from './ui/dom.js';
@@ -10,7 +10,7 @@ export const LOCK_EVENT = 'lifevault:lock';
 export const LOCK_OPTIONS = [1, 5, 15, 30];
 export const DEFAULT_LOCK_MINUTES = 5;
 
-const MIN_PIN_LENGTH = 6;
+export const MIN_PIN_LENGTH = 8;
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 30000;
 const CHECK_TEXT = 'lifevault-pin-check';
@@ -21,12 +21,32 @@ export function hasPin() {
   return getSetting('pinSalt').then((salt) => Boolean(salt));
 }
 
-// Derives the key, proves it with the PIN check value, and encrypts the store. Also unlocks it.
-export async function createPin(pin) {
+// Returns a message if the PIN is not acceptable, or null if it is.
+export function pinProblem(pin) {
+  if (!/^\d+$/.test(pin) || pin.length < MIN_PIN_LENGTH) {
+    return `Use at least ${MIN_PIN_LENGTH} digits.`;
+  }
+  return null;
+}
+
+async function makePinMaterial(pin) {
   const salt = newSalt();
   const key = await deriveKey(pin, salt);
   const check = await sealBytes(key, encodeText(CHECK_TEXT));
-  await enableEncryption({ key, salt, check });
+  return { key, salt, check };
+}
+
+// Derives the key, proves it with the PIN check value, and encrypts the store. Also unlocks it.
+export async function createPin(pin) {
+  await enableEncryption(await makePinMaterial(pin));
+}
+
+// Re-encrypts everything under a new PIN. Returns false if the current PIN is wrong.
+export async function changePin(currentPin, newPin) {
+  const current = await keyForPin(currentPin);
+  if (!current) return false;
+  await rekeyDatabase(await makePinMaterial(newPin));
+  return true;
 }
 
 async function keyForPin(pin) {
@@ -87,8 +107,9 @@ export function renderSetupScreen(outlet, onCreated) {
         event.preventDefault();
         message.hidden = true;
         const pin = pinInput.value.trim();
-        if (!/^\d+$/.test(pin) || pin.length < MIN_PIN_LENGTH) {
-          show(`Use at least ${MIN_PIN_LENGTH} digits.`);
+        const problem = pinProblem(pin);
+        if (problem) {
+          show(problem);
           return;
         }
         if (pin !== confirmInput.value.trim()) {

@@ -1,8 +1,8 @@
 // Data layer: Dexie schema, encryption at rest, and data access. UI modules call these functions and never touch IndexedDB.
 //
-// Documents and file contents are encrypted with a key derived from the PIN (PLAN.md section 8).
-// Only category, expiryDate and updatedAt stay readable, so the indexes keep working.
-// While unlocked, decrypted documents are held in memory. Locking clears both the key and the memory.
+// Documents, family members and file contents are encrypted with a key derived from the PIN (PLAN.md section 8).
+// Only category, expiryDate and updatedAt stay readable on documents, so the indexes keep working.
+// While unlocked, decrypted records live in memory. Locking clears both the key and the memory.
 
 import Dexie from 'https://cdn.jsdelivr.net/npm/dexie@4.4.7/dist/dexie.mjs';
 import { sealBytes, openBytes, sealJson, openJson } from './crypto.js';
@@ -18,6 +18,9 @@ db.version(1).stores({
 
 const SAMPLE_FLAG = 'sampleDataSeeded';
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+// Settings that a backup carries. PIN material and lock state never leave the device.
+const BACKUP_SETTINGS = ['theme', 'lockMinutes'];
 
 // Categories and their default reminder days (PLAN.md section 5).
 export const DEFAULT_REMINDERS = {
@@ -36,6 +39,7 @@ export const CATEGORY_KEYS = Object.keys(DEFAULT_REMINDERS);
 // The key exists only while unlocked. It is never written to storage.
 let sessionKey = null;
 const documents = new Map();
+const family = new Map();
 
 export function isUnlocked() {
   return sessionKey !== null;
@@ -49,18 +53,28 @@ export function openDatabase() {
   return db.open();
 }
 
-// Decrypts every stored document into memory with a key that has already been verified against the PIN check.
+export function closeDatabase() {
+  lockDatabase();
+  db.close();
+}
+
+// Decrypts every stored document and family member into memory with a key that has already been verified.
 export async function unlockDatabase(key) {
-  const rows = await db.documents.toArray();
-  const records = await Promise.all(rows.map((row) => openJson(key, row.iv, row.data)));
+  const [docRows, familyRows] = await Promise.all([db.documents.toArray(), db.family.toArray()]);
+  const records = await Promise.all(docRows.map((row) => openJson(key, row.iv, row.data)));
+  const members = await Promise.all(familyRows.map((row) => openJson(key, row.iv, row.data)));
+
   documents.clear();
   for (const record of records) documents.set(record.id, record);
+  family.clear();
+  for (const member of members) family.set(member.id, member);
   sessionKey = key;
 }
 
 export function lockDatabase() {
   sessionKey = null;
   documents.clear();
+  family.clear();
 }
 
 // First-time PIN setup. Encrypts any plaintext rows left by earlier versions, and saves the salt and PIN check,
@@ -73,7 +87,7 @@ export async function enableEncryption({ key, salt, check }) {
   const sealedDocs = [];
   for (const row of docRows) sealedDocs.push(row.iv ? row : await sealDocumentRecord(key, row));
   const sealedFiles = [];
-  for (const row of fileRows) sealedFiles.push(row.iv ? row : await sealLegacyFile(key, row));
+  for (const row of fileRows) sealedFiles.push(row.iv ? row : await sealFileRecord(key, row));
 
   await db.transaction('rw', db.documents, db.files, db.settings, async () => {
     await db.documents.bulkPut(sealedDocs);
@@ -83,6 +97,30 @@ export async function enableEncryption({ key, salt, check }) {
   });
 
   await unlockDatabase(key);
+}
+
+// Changes the PIN. Every document, family member and file is re-sealed with the new key in one transaction.
+export async function rekeyDatabase({ key, salt, check }) {
+  requireUnlocked();
+  const sealedDocs = [];
+  for (const doc of documents.values()) sealedDocs.push(await sealDocumentRecord(key, doc));
+  const sealedMembers = [];
+  for (const member of family.values()) sealedMembers.push(await sealFamilyRecord(key, member));
+  const sealedFiles = [];
+  for (const file of await listAllFiles()) sealedFiles.push(await sealFileRecord(key, file));
+
+  await db.transaction('rw', db.documents, db.files, db.family, db.settings, async () => {
+    await db.documents.clear();
+    await db.files.clear();
+    await db.family.clear();
+    await db.documents.bulkPut(sealedDocs);
+    await db.family.bulkPut(sealedMembers);
+    await db.files.bulkPut(sealedFiles);
+    await db.settings.put({ key: 'pinSalt', value: salt });
+    await db.settings.put({ key: 'pinCheck', value: check });
+  });
+
+  sessionKey = key;
 }
 
 export function listDocuments() {
@@ -124,14 +162,53 @@ export async function saveDocument(input) {
   return { ...record };
 }
 
-// Removes a document together with its attached files.
+// Removes a document, its attached files, and its place in any family member's shared list.
 export async function deleteDocument(id) {
   requireUnlocked();
-  await db.transaction('rw', db.documents, db.files, async () => {
+  const sharers = [...family.values()]
+    .filter((member) => member.sharedDocIds.includes(id))
+    .map((member) => ({ ...member, sharedDocIds: member.sharedDocIds.filter((docId) => docId !== id) }));
+  const sealedSharers = [];
+  for (const member of sharers) sealedSharers.push(await sealFamilyRecord(sessionKey, member));
+
+  await db.transaction('rw', db.documents, db.files, db.family, async () => {
     await db.files.where('docId').equals(id).delete();
     await db.documents.delete(id);
+    if (sealedSharers.length) await db.family.bulkPut(sealedSharers);
   });
+
   documents.delete(id);
+  for (const member of sharers) family.set(member.id, member);
+}
+
+export function listFamily() {
+  requireUnlocked();
+  return [...family.values()];
+}
+
+export async function saveFamilyMember(input) {
+  requireUnlocked();
+  const member = {
+    id: input.id ?? crypto.randomUUID(),
+    name: (input.name ?? '').trim(),
+    relation: (input.relation ?? '').trim(),
+    phone: (input.phone ?? '').trim(),
+    sharedDocIds: input.sharedDocIds ?? [],
+  };
+  if (!member.name || member.name.length > 80) {
+    throw new Error('Name is required and must be 80 characters or fewer.');
+  }
+
+  const sealed = await sealFamilyRecord(sessionKey, member);
+  await db.family.put(sealed);
+  family.set(member.id, member);
+  return { ...member };
+}
+
+export async function deleteFamilyMember(id) {
+  requireUnlocked();
+  await db.family.delete(id);
+  family.delete(id);
 }
 
 export async function getSetting(key, fallback = null) {
@@ -153,33 +230,23 @@ export async function seedSamplesIfNeeded() {
   await setSetting(SAMPLE_FLAG, true);
 }
 
-// Stores a file for a document. The file bytes and its name, type and size are encrypted separately.
+// Stores a file for a document. The bytes and the name, type and size are encrypted separately.
 export async function addFile({ docId, name, mimeType, blob }) {
   requireUnlocked();
   const doc = documents.get(docId);
   if (!doc) throw new Error('This document no longer exists.');
 
-  const bytes = await blob.arrayBuffer();
-  const content = await sealBytes(sessionKey, bytes);
-  const meta = await sealJson(sessionKey, { name, mimeType, size: blob.size, createdAt: Date.now() });
-
-  const row = {
-    id: crypto.randomUUID(),
-    docId,
-    metaIv: meta.iv,
-    meta: meta.data,
-    iv: content.iv,
-    data: content.data,
-  };
-  const updatedDoc = { ...doc, fileIds: [...doc.fileIds, row.id], updatedAt: Date.now() };
+  const file = { id: crypto.randomUUID(), docId, name, mimeType, size: blob.size, createdAt: Date.now(), blob };
+  const sealedFile = await sealFileRecord(sessionKey, file);
+  const updatedDoc = { ...doc, fileIds: [...doc.fileIds, file.id], updatedAt: Date.now() };
   const sealedDoc = await sealDocumentRecord(sessionKey, updatedDoc);
 
   await db.transaction('rw', db.documents, db.files, async () => {
-    await db.files.put(row);
+    await db.files.put(sealedFile);
     await db.documents.put(sealedDoc);
   });
   documents.set(docId, updatedDoc);
-  return { id: row.id, name, mimeType, size: blob.size };
+  return { id: file.id, name, mimeType, size: file.size };
 }
 
 export async function listFiles(docId) {
@@ -195,22 +262,87 @@ export async function removeFile(fileId) {
   if (!row) return;
 
   const doc = documents.get(row.docId);
-  const sealedDoc = doc
-    ? await sealDocumentRecord(sessionKey, {
-      ...doc,
-      fileIds: doc.fileIds.filter((id) => id !== fileId),
-      updatedAt: Date.now(),
-    })
+  const updatedDoc = doc
+    ? { ...doc, fileIds: doc.fileIds.filter((id) => id !== fileId), updatedAt: Date.now() }
     : null;
+  const sealedDoc = updatedDoc ? await sealDocumentRecord(sessionKey, updatedDoc) : null;
 
   await db.transaction('rw', db.documents, db.files, async () => {
     await db.files.delete(fileId);
     if (sealedDoc) await db.documents.put(sealedDoc);
   });
+  if (updatedDoc) documents.set(updatedDoc.id, updatedDoc);
+}
 
-  if (doc) {
-    documents.set(doc.id, { ...doc, fileIds: doc.fileIds.filter((id) => id !== fileId), updatedAt: Date.now() });
+// --- Backup support --------------------------------------------------------
+
+// Returns decrypted data for a backup. docIds limits it to a set of documents (an emergency pack),
+// which then carries no family list and no settings.
+export async function buildPayload({ docIds = null } = {}) {
+  requireUnlocked();
+  const keep = (id) => !docIds || docIds.includes(id);
+
+  const docs = [...documents.values()].filter((doc) => keep(doc.id));
+  const docIdSet = new Set(docs.map((doc) => doc.id));
+  const files = (await listAllFiles()).filter((file) => docIdSet.has(file.docId));
+
+  const settings = {};
+  if (!docIds) {
+    for (const key of BACKUP_SETTINGS) {
+      const value = await getSetting(key);
+      if (value !== null) settings[key] = value;
+    }
   }
+
+  return {
+    documents: docs,
+    files,
+    family: docIds ? [] : [...family.values()],
+    settings,
+  };
+}
+
+// Writes a backup into the store. 'replace' clears documents, files and family members first.
+// 'merge' adds documents and members, overwriting any with the same id.
+export async function importPayload(payload, mode = 'replace') {
+  requireUnlocked();
+  const docs = payload.documents;
+  for (const doc of docs) validate(doc);
+
+  const sealedDocs = [];
+  for (const doc of docs) sealedDocs.push(await sealDocumentRecord(sessionKey, doc));
+  const sealedFiles = [];
+  for (const file of payload.files) sealedFiles.push(await sealFileRecord(sessionKey, file));
+  const sealedMembers = [];
+  for (const member of payload.family) sealedMembers.push(await sealFamilyRecord(sessionKey, member));
+
+  await db.transaction('rw', db.documents, db.files, db.family, db.settings, async () => {
+    if (mode === 'replace') {
+      await db.documents.clear();
+      await db.files.clear();
+      await db.family.clear();
+    }
+    await db.documents.bulkPut(sealedDocs);
+    await db.files.bulkPut(sealedFiles);
+    await db.family.bulkPut(sealedMembers);
+    for (const [key, value] of Object.entries(payload.settings ?? {})) {
+      if (BACKUP_SETTINGS.includes(key)) await db.settings.put({ key, value });
+    }
+    // Restored data replaces the sample documents, so they must not come back.
+    await db.settings.put({ key: SAMPLE_FLAG, value: true });
+  });
+
+  if (mode === 'replace') {
+    documents.clear();
+    family.clear();
+  }
+  for (const doc of docs) documents.set(doc.id, doc);
+  for (const member of payload.family) family.set(member.id, member);
+}
+
+async function listAllFiles() {
+  const rows = await db.files.toArray();
+  return Promise.all(rows.map((row) => openFileRow(sessionKey, row)));
 }
 
 // --- Encryption helpers ----------------------------------------------------
@@ -227,6 +359,31 @@ async function sealDocumentRecord(key, record) {
   };
 }
 
+async function sealFamilyRecord(key, member) {
+  const { iv, data } = await sealJson(key, member);
+  return { id: member.id, iv, data };
+}
+
+// Seals a file. Accepts a decrypted file object or a legacy row, which both carry a blob.
+async function sealFileRecord(key, file) {
+  const bytes = await file.blob.arrayBuffer();
+  const content = await sealBytes(key, bytes);
+  const meta = await sealJson(key, {
+    name: file.name,
+    mimeType: file.mimeType,
+    size: file.size,
+    createdAt: file.createdAt,
+  });
+  return {
+    id: file.id,
+    docId: file.docId,
+    metaIv: meta.iv,
+    meta: meta.data,
+    iv: content.iv,
+    data: content.data,
+  };
+}
+
 async function openFileRow(key, row) {
   const meta = await openJson(key, row.metaIv, row.meta);
   const bytes = await openBytes(key, row.iv, row.data);
@@ -238,26 +395,6 @@ async function openFileRow(key, row) {
     size: meta.size,
     createdAt: meta.createdAt,
     blob: new Blob([bytes], { type: meta.mimeType }),
-  };
-}
-
-// Converts a file stored by an earlier, unencrypted version into the encrypted layout.
-async function sealLegacyFile(key, row) {
-  const bytes = await row.blob.arrayBuffer();
-  const content = await sealBytes(key, bytes);
-  const meta = await sealJson(key, {
-    name: row.name,
-    mimeType: row.mimeType,
-    size: row.size,
-    createdAt: row.createdAt,
-  });
-  return {
-    id: row.id,
-    docId: row.docId,
-    metaIv: meta.iv,
-    meta: meta.data,
-    iv: content.iv,
-    data: content.data,
   };
 }
 
