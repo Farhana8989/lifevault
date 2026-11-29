@@ -1,5 +1,6 @@
-// Entry point: boot the theme toggle and the router.
+// Entry point: open the database, boot the theme toggle and the router.
 
+import { openDatabase, getSetting, setSetting } from './db.js';
 import { startRouter } from './router.js';
 import * as dashboard from './ui/dashboard.js';
 import * as documents from './ui/documents.js';
@@ -28,8 +29,9 @@ const views = {
   settings,
 };
 
-// Theme is a per-device preference for now. Phase 2 moves it into the settings store.
-function readStoredTheme() {
+// The theme is stored in the settings table. localStorage mirrors it so the inline script in
+// index.html can set the colours before first paint.
+function readCachedTheme() {
   try {
     const value = localStorage.getItem(THEME_KEY);
     return value === 'dark' || value === 'light' ? value : null;
@@ -38,7 +40,7 @@ function readStoredTheme() {
   }
 }
 
-function writeStoredTheme(theme) {
+function writeCachedTheme(theme) {
   try {
     localStorage.setItem(THEME_KEY, theme);
   } catch {
@@ -58,13 +60,15 @@ function applyTheme(theme) {
   button.title = label;
 }
 
-function initTheme() {
-  applyTheme(readStoredTheme() || systemTheme());
+async function initTheme() {
+  const saved = await getSetting('theme', null).catch(() => null);
+  applyTheme(saved || readCachedTheme() || systemTheme());
 
-  document.getElementById('theme-toggle').addEventListener('click', () => {
+  document.getElementById('theme-toggle').addEventListener('click', async () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     applyTheme(next);
-    writeStoredTheme(next);
+    writeCachedTheme(next);
+    await setSetting('theme', next).catch(() => {});
   });
 }
 
@@ -79,9 +83,18 @@ function highlightNav(routeName) {
   }
 }
 
-function boot() {
-  initTheme();
-  startRouter(document.getElementById('app'), views, (route) => highlightNav(route.name));
+async function boot() {
+  const outlet = document.getElementById('app');
+  try {
+    await openDatabase();
+  } catch (error) {
+    console.error('LifeVault could not open its database.', error);
+    outlet.textContent = 'LifeVault could not open its local storage. Check that your browser allows site data, then reload.';
+    return;
+  }
+
+  await initTheme();
+  startRouter(outlet, views, (route) => highlightNav(route.name));
 }
 
 boot();
