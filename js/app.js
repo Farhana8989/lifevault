@@ -58,6 +58,7 @@ function applyTheme(theme) {
   const label = `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`;
   button.setAttribute('aria-label', label);
   button.title = label;
+  window.dispatchEvent(new Event('themechange'));
 }
 
 async function initTheme() {

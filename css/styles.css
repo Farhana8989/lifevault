@@ -422,17 +422,46 @@ input:disabled { opacity: 0.5; }
   .summary { grid-template-columns: repeat(4, 1fr); }
 }
 
-.status-bar {
-  display: flex;
-  height: 8px;
-  margin-top: 16px;
-  border-radius: 4px;
-  overflow: hidden;
-  background: var(--surface-2);
+.status-overview {
+  display: grid;
+  gap: 16px;
 }
 
-.status-seg { height: 100%; background: var(--status); }
-.status-seg + .status-seg { border-left: 2px solid var(--bg); }
+.status-overview .summary { grid-template-columns: repeat(2, 1fr); }
+
+.chart-box {
+  position: relative;
+  height: 200px;
+}
+
+@media (min-width: 600px) {
+  .status-overview { grid-template-columns: 1fr 200px; align-items: center; gap: 24px; }
+}
+
+/* ---------- Reminder banner ---------- */
+.banner {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--status-due);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.banner-urgent { border-left-color: var(--status-expired); }
+.banner h2 { font-size: 1rem; margin: 0; }
+.banner-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+
+.banner-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.banner-list a { color: var(--text); font-weight: 600; }
+.banner-list a:hover { text-decoration: underline; }
 
 .section-head {
   display: flex;
