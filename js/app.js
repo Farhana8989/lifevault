@@ -1,8 +1,11 @@
-// Entry point: open the database, boot the theme toggle and the router.
+// Entry point: opens the database, starts the theme and the PIN lock, and routes once unlocked.
 
-import { openDatabase, getSetting, setSetting } from './db.js';
-import { startRouter } from './router.js';
+import { openDatabase, getSetting, setSetting, seedSamplesIfNeeded, lockDatabase, isUnlocked } from './db.js';
+import { startRouter, pauseRouter } from './router.js';
 import { checkReminders, CHECK_INTERVAL_MS } from './reminders.js';
+import {
+  hasPin, renderSetupScreen, renderLockScreen, startAutoLock, markActivity, LOCK_EVENT,
+} from './lock.js';
 import * as dashboard from './ui/dashboard.js';
 import * as documents from './ui/documents.js';
 import * as form from './ui/form.js';
@@ -29,6 +32,8 @@ const views = {
   doc: detail,
   settings,
 };
+
+const outlet = () => document.getElementById('app');
 
 // The theme is stored in the settings table. localStorage mirrors it so the inline script in
 // index.html can set the colours before first paint.
@@ -93,27 +98,55 @@ function registerServiceWorker() {
   });
 }
 
-async function boot() {
-  registerServiceWorker();
-  const outlet = document.getElementById('app');
-  try {
-    await openDatabase();
-  } catch (error) {
-    console.error('LifeVault could not open its database.', error);
-    outlet.textContent = 'LifeVault could not open its local storage. Check that your browser allows site data, then reload.';
-    return;
-  }
+// --- Lock and unlock -------------------------------------------------------
 
-  await initTheme();
-  startRouter(outlet, views, (route) => highlightNav(route.name));
+function showLock() {
+  lockDatabase();
+  document.body.classList.add('is-locked');
+  pauseRouter();
+  renderLockScreen(outlet(), enterApp);
+}
 
-  // Check reminders now, then every hour while the app is open.
+async function enterApp() {
+  markActivity();
+  await seedSamplesIfNeeded();
+  document.body.classList.remove('is-locked');
+  startRouter(outlet(), views, (route) => highlightNav(route.name));
   runReminderCheck();
-  setInterval(runReminderCheck, CHECK_INTERVAL_MS);
 }
 
 function runReminderCheck() {
   checkReminders().catch((error) => console.error('Reminder check failed.', error));
+}
+
+// --- Boot ------------------------------------------------------------------
+
+async function boot() {
+  registerServiceWorker();
+
+  try {
+    await openDatabase();
+  } catch (error) {
+    console.error('LifeVault could not open its database.', error);
+    outlet().textContent = 'LifeVault could not open its local storage. Check that your browser allows site data, then reload.';
+    return;
+  }
+
+  await initTheme();
+
+  window.addEventListener(LOCK_EVENT, () => {
+    if (isUnlocked()) showLock();
+  });
+  startAutoLock();
+  setInterval(runReminderCheck, CHECK_INTERVAL_MS);
+
+  document.body.classList.add('is-locked');
+  pauseRouter();
+  if (await hasPin()) {
+    showLock();
+  } else {
+    renderSetupScreen(outlet(), enterApp);
+  }
 }
 
 boot();

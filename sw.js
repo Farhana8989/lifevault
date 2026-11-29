@@ -2,7 +2,7 @@
 // Strategy: serve from cache at once, and refresh the cache in the background (stale-while-revalidate).
 // Bump CACHE when a file's contents change, so old caches are dropped on activation.
 
-const CACHE = 'lifevault-v1';
+const CACHE = 'lifevault-v2';
 
 const SHELL = [
   'index.html',
@@ -14,6 +14,8 @@ const SHELL = [
   'js/status.js',
   'js/reminders.js',
   'js/files.js',
+  'js/crypto.js',
+  'js/lock.js',
   'js/ui/dashboard.js',
   'js/ui/documents.js',
   'js/ui/form.js',

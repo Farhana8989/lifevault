@@ -572,3 +572,35 @@ input:disabled { opacity: 0.5; }
 .uploader { display: grid; justify-items: start; gap: 8px; }
 .uploader .btn { cursor: pointer; }
 .uploader input:focus-visible + .btn { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* ---------- PIN lock ---------- */
+.is-locked .site-nav { display: none; }
+.is-locked .shell-main { margin-left: 0; }
+
+.lock-screen {
+  display: grid;
+  gap: 16px;
+  max-width: 420px;
+  margin: 32px auto 0;
+}
+
+.lock-screen h1 { margin: 0; }
+.lock-screen > p { margin: 0; }
+.lock-form { display: grid; gap: 16px; }
+
+input[type="password"] {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.pin-input { font-size: 1.25rem; letter-spacing: 0.3em; }
+.pin-input:disabled { opacity: 0.5; }
+
+.settings-row { display: grid; gap: 6px; max-width: 320px; }
+.settings-row select { min-height: 44px; }

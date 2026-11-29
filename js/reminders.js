@@ -1,7 +1,7 @@
 // Reminder logic (PLAN.md section 7): which reminders are due, browser notifications,
 // and the .ics calendar export.
 
-import { listDocuments, getSetting, setSetting } from './db.js';
+import { listDocuments, getSetting, setSetting, isUnlocked } from './db.js';
 import { getStatus, daysUntil, STATUS } from './status.js';
 
 export const NOTIFIED_KEY = 'notifiedLog';
@@ -47,6 +47,8 @@ function notificationTitle(doc, daysLeft) {
 // so each reminder appears only once. Without permission nothing is recorded, and the
 // reminders stay pending until the user turns notifications on.
 export async function checkReminders(today = new Date()) {
+  if (!isUnlocked()) return []; // Documents are unreadable while locked.
+
   const docs = await listDocuments();
   const log = (await getSetting(NOTIFIED_KEY, {})) ?? {};
   const pending = pendingReminders(docs, log, today);

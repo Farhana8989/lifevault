@@ -1,7 +1,11 @@
-// Data layer: Dexie schema and data access. UI modules call these functions and never touch IndexedDB.
-// Phase 7 will make this module encrypt records before they are stored.
+// Data layer: Dexie schema, encryption at rest, and data access. UI modules call these functions and never touch IndexedDB.
+//
+// Documents and file contents are encrypted with a key derived from the PIN (PLAN.md section 8).
+// Only category, expiryDate and updatedAt stay readable, so the indexes keep working.
+// While unlocked, decrypted documents are held in memory. Locking clears both the key and the memory.
 
 import Dexie from 'https://cdn.jsdelivr.net/npm/dexie@4.4.7/dist/dexie.mjs';
+import { sealBytes, openBytes, sealJson, openJson } from './crypto.js';
 
 const db = new Dexie('lifevault');
 
@@ -29,30 +33,74 @@ export const DEFAULT_REMINDERS = {
 
 export const CATEGORY_KEYS = Object.keys(DEFAULT_REMINDERS);
 
-// Opens the database and seeds the sample documents on first run only.
-export async function openDatabase() {
-  await db.open();
-  await db.transaction('rw', db.settings, db.documents, async () => {
-    const seeded = await db.settings.get(SAMPLE_FLAG);
-    if (!seeded) {
-      await db.documents.bulkPut(buildSamples(new Date()));
-      await db.settings.put({ key: SAMPLE_FLAG, value: true });
-    }
+// The key exists only while unlocked. It is never written to storage.
+let sessionKey = null;
+const documents = new Map();
+
+export function isUnlocked() {
+  return sessionKey !== null;
+}
+
+function requireUnlocked() {
+  if (!sessionKey) throw new Error('LifeVault is locked.');
+}
+
+export function openDatabase() {
+  return db.open();
+}
+
+// Decrypts every stored document into memory with a key that has already been verified against the PIN check.
+export async function unlockDatabase(key) {
+  const rows = await db.documents.toArray();
+  const records = await Promise.all(rows.map((row) => openJson(key, row.iv, row.data)));
+  documents.clear();
+  for (const record of records) documents.set(record.id, record);
+  sessionKey = key;
+}
+
+export function lockDatabase() {
+  sessionKey = null;
+  documents.clear();
+}
+
+// First-time PIN setup. Encrypts any plaintext rows left by earlier versions, and saves the salt and PIN check,
+// all in one transaction. Nothing is written unless every row seals successfully.
+export async function enableEncryption({ key, salt, check }) {
+  const docRows = await db.documents.toArray();
+  const fileRows = await db.files.toArray();
+
+  // Seal before the transaction opens: awaiting crypto inside a transaction can commit it early.
+  const sealedDocs = [];
+  for (const row of docRows) sealedDocs.push(row.iv ? row : await sealDocumentRecord(key, row));
+  const sealedFiles = [];
+  for (const row of fileRows) sealedFiles.push(row.iv ? row : await sealLegacyFile(key, row));
+
+  await db.transaction('rw', db.documents, db.files, db.settings, async () => {
+    await db.documents.bulkPut(sealedDocs);
+    await db.files.bulkPut(sealedFiles);
+    await db.settings.put({ key: 'pinSalt', value: salt });
+    await db.settings.put({ key: 'pinCheck', value: check });
   });
+
+  await unlockDatabase(key);
 }
 
 export function listDocuments() {
-  return db.documents.toArray();
+  requireUnlocked();
+  return [...documents.values()];
 }
 
 export function getDocument(id) {
-  return db.documents.get(id);
+  requireUnlocked();
+  const doc = documents.get(id);
+  return doc ? { ...doc } : undefined;
 }
 
 // Creates or updates a document. Missing fields get defaults; invalid input throws an Error.
 export async function saveDocument(input) {
+  requireUnlocked();
   const now = Date.now();
-  const existing = input.id ? await db.documents.get(input.id) : undefined;
+  const existing = input.id ? documents.get(input.id) : undefined;
 
   const record = {
     id: existing?.id ?? input.id ?? crypto.randomUUID(),
@@ -70,53 +118,20 @@ export async function saveDocument(input) {
   };
 
   validate(record);
-  await db.documents.put(record);
-  return record;
+  const sealed = await sealDocumentRecord(sessionKey, record);
+  await db.documents.put(sealed);
+  documents.set(record.id, record);
+  return { ...record };
 }
 
 // Removes a document together with its attached files.
 export async function deleteDocument(id) {
+  requireUnlocked();
   await db.transaction('rw', db.documents, db.files, async () => {
     await db.files.where('docId').equals(id).delete();
     await db.documents.delete(id);
   });
-}
-
-// Stores a file for a document and links it from the document's fileIds, in one transaction.
-export async function addFile({ docId, name, mimeType, blob }) {
-  const record = {
-    id: crypto.randomUUID(),
-    docId,
-    name,
-    mimeType,
-    size: blob.size,
-    blob,
-    createdAt: Date.now(),
-  };
-
-  await db.transaction('rw', db.documents, db.files, async () => {
-    const doc = await db.documents.get(docId);
-    if (!doc) throw new Error('This document no longer exists.');
-    await db.files.put(record);
-    await db.documents.update(docId, { fileIds: [...doc.fileIds, record.id], updatedAt: Date.now() });
-  });
-  return record;
-}
-
-export function listFiles(docId) {
-  return db.files.where('docId').equals(docId).sortBy('createdAt');
-}
-
-export async function removeFile(fileId) {
-  await db.transaction('rw', db.documents, db.files, async () => {
-    const file = await db.files.get(fileId);
-    if (!file) return;
-    await db.files.delete(fileId);
-    const doc = await db.documents.get(file.docId);
-    if (doc) {
-      await db.documents.update(file.docId, { fileIds: doc.fileIds.filter((id) => id !== fileId), updatedAt: Date.now() });
-    }
-  });
+  documents.delete(id);
 }
 
 export async function getSetting(key, fallback = null) {
@@ -126,6 +141,124 @@ export async function getSetting(key, fallback = null) {
 
 export async function setSetting(key, value) {
   await db.settings.put({ key, value });
+}
+
+// Adds the sample documents once, the first time the app is unlocked.
+export async function seedSamplesIfNeeded() {
+  requireUnlocked();
+  if (await getSetting(SAMPLE_FLAG, false)) return;
+  for (const sample of buildSamples(new Date())) {
+    await saveDocument(sample);
+  }
+  await setSetting(SAMPLE_FLAG, true);
+}
+
+// Stores a file for a document. The file bytes and its name, type and size are encrypted separately.
+export async function addFile({ docId, name, mimeType, blob }) {
+  requireUnlocked();
+  const doc = documents.get(docId);
+  if (!doc) throw new Error('This document no longer exists.');
+
+  const bytes = await blob.arrayBuffer();
+  const content = await sealBytes(sessionKey, bytes);
+  const meta = await sealJson(sessionKey, { name, mimeType, size: blob.size, createdAt: Date.now() });
+
+  const row = {
+    id: crypto.randomUUID(),
+    docId,
+    metaIv: meta.iv,
+    meta: meta.data,
+    iv: content.iv,
+    data: content.data,
+  };
+  const updatedDoc = { ...doc, fileIds: [...doc.fileIds, row.id], updatedAt: Date.now() };
+  const sealedDoc = await sealDocumentRecord(sessionKey, updatedDoc);
+
+  await db.transaction('rw', db.documents, db.files, async () => {
+    await db.files.put(row);
+    await db.documents.put(sealedDoc);
+  });
+  documents.set(docId, updatedDoc);
+  return { id: row.id, name, mimeType, size: blob.size };
+}
+
+export async function listFiles(docId) {
+  requireUnlocked();
+  const rows = await db.files.where('docId').equals(docId).toArray();
+  const files = await Promise.all(rows.map((row) => openFileRow(sessionKey, row)));
+  return files.sort((a, b) => a.createdAt - b.createdAt);
+}
+
+export async function removeFile(fileId) {
+  requireUnlocked();
+  const row = await db.files.get(fileId);
+  if (!row) return;
+
+  const doc = documents.get(row.docId);
+  const sealedDoc = doc
+    ? await sealDocumentRecord(sessionKey, {
+      ...doc,
+      fileIds: doc.fileIds.filter((id) => id !== fileId),
+      updatedAt: Date.now(),
+    })
+    : null;
+
+  await db.transaction('rw', db.documents, db.files, async () => {
+    await db.files.delete(fileId);
+    if (sealedDoc) await db.documents.put(sealedDoc);
+  });
+
+  if (doc) {
+    documents.set(doc.id, { ...doc, fileIds: doc.fileIds.filter((id) => id !== fileId), updatedAt: Date.now() });
+  }
+}
+
+// --- Encryption helpers ----------------------------------------------------
+
+async function sealDocumentRecord(key, record) {
+  const { iv, data } = await sealJson(key, record);
+  return {
+    id: record.id,
+    category: record.category,
+    expiryDate: record.expiryDate,
+    updatedAt: record.updatedAt,
+    iv,
+    data,
+  };
+}
+
+async function openFileRow(key, row) {
+  const meta = await openJson(key, row.metaIv, row.meta);
+  const bytes = await openBytes(key, row.iv, row.data);
+  return {
+    id: row.id,
+    docId: row.docId,
+    name: meta.name,
+    mimeType: meta.mimeType,
+    size: meta.size,
+    createdAt: meta.createdAt,
+    blob: new Blob([bytes], { type: meta.mimeType }),
+  };
+}
+
+// Converts a file stored by an earlier, unencrypted version into the encrypted layout.
+async function sealLegacyFile(key, row) {
+  const bytes = await row.blob.arrayBuffer();
+  const content = await sealBytes(key, bytes);
+  const meta = await sealJson(key, {
+    name: row.name,
+    mimeType: row.mimeType,
+    size: row.size,
+    createdAt: row.createdAt,
+  });
+  return {
+    id: row.id,
+    docId: row.docId,
+    metaIv: meta.iv,
+    meta: meta.data,
+    iv: content.iv,
+    data: content.data,
+  };
 }
 
 function validate(doc) {
@@ -165,12 +298,8 @@ function daysFrom(today, offset) {
 
 // Five fictional documents covering expired, due-soon, valid and no-expiry states.
 function buildSamples(today) {
-  const now = Date.now();
   const base = (fields) => ({
-    fileIds: [],
     notes: '',
-    createdAt: now,
-    updatedAt: now,
     number: '',
     issuer: '',
     issueDate: null,
