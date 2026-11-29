@@ -82,6 +82,43 @@ export async function deleteDocument(id) {
   });
 }
 
+// Stores a file for a document and links it from the document's fileIds, in one transaction.
+export async function addFile({ docId, name, mimeType, blob }) {
+  const record = {
+    id: crypto.randomUUID(),
+    docId,
+    name,
+    mimeType,
+    size: blob.size,
+    blob,
+    createdAt: Date.now(),
+  };
+
+  await db.transaction('rw', db.documents, db.files, async () => {
+    const doc = await db.documents.get(docId);
+    if (!doc) throw new Error('This document no longer exists.');
+    await db.files.put(record);
+    await db.documents.update(docId, { fileIds: [...doc.fileIds, record.id], updatedAt: Date.now() });
+  });
+  return record;
+}
+
+export function listFiles(docId) {
+  return db.files.where('docId').equals(docId).sortBy('createdAt');
+}
+
+export async function removeFile(fileId) {
+  await db.transaction('rw', db.documents, db.files, async () => {
+    const file = await db.files.get(fileId);
+    if (!file) return;
+    await db.files.delete(fileId);
+    const doc = await db.documents.get(file.docId);
+    if (doc) {
+      await db.documents.update(file.docId, { fileIds: doc.fileIds.filter((id) => id !== fileId), updatedAt: Date.now() });
+    }
+  });
+}
+
 export async function getSetting(key, fallback = null) {
   const row = await db.settings.get(key);
   return row === undefined ? fallback : row.value;

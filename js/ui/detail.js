@@ -1,9 +1,10 @@
 // Single document view: details, masked number, reminders, notes and delete.
 
-import { getDocument, deleteDocument } from '../db.js';
+import { getDocument, deleteDocument, listFiles, removeFile } from '../db.js';
 import { CATEGORY_LABELS, formatDate, formatTimestamp, maskNumber, reminderSummary } from './format.js';
 import { el, renderNotFound } from './dom.js';
 import { buildIcs } from '../reminders.js';
+import { attachFile, formatBytes, ACCEPT } from '../files.js';
 
 export async function render(container, params = {}) {
   const hashAtStart = location.hash;
@@ -14,7 +15,9 @@ export async function render(container, params = {}) {
     renderNotFound(container);
     return;
   }
-  container.append(buildDetail(doc));
+  const node = buildDetail(doc);
+  container.append(node);
+  await renderAttachments(node.querySelector('.file-area'), doc.id);
 }
 
 function buildDetail(doc) {
@@ -61,7 +64,9 @@ function buildDetail(doc) {
 
     el('section', { class: 'panel' },
       el('h2', { text: 'Attachments' }),
-      el('p', { class: 'muted', text: 'No files attached.' }),
+      el('p', { class: 'field-hint', text: 'Photos are resized to 1600 px and saved as JPEG. PDFs are kept as they are. Files stay on this device.' }),
+      el('div', { class: 'file-area' }),
+      uploader(doc.id),
     ),
 
     el('section', { class: 'panel' },
@@ -150,4 +155,136 @@ function deleteControl(doc) {
 
   showButton();
   return slot;
+}
+
+// --- Attachments -----------------------------------------------------------
+
+// Object URLs stay alive while previews or downloads may use them, then get released.
+const liveUrls = new Set();
+
+function makeUrl(blob) {
+  const url = URL.createObjectURL(blob);
+  liveUrls.add(url);
+  return url;
+}
+
+function releaseUrl(url, delay = 0) {
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+    liveUrls.delete(url);
+  }, delay);
+}
+
+function releaseAllUrls() {
+  for (const url of liveUrls) URL.revokeObjectURL(url);
+  liveUrls.clear();
+}
+
+async function renderAttachments(area, docId) {
+  releaseAllUrls();
+  const files = await listFiles(docId);
+  if (!area.isConnected) return;
+
+  area.replaceChildren();
+  if (files.length === 0) {
+    area.append(el('p', { class: 'muted', text: 'No files attached.' }));
+    return;
+  }
+  area.append(el('ul', { class: 'file-list' }, files.map((file) => fileRow(file, area, docId))));
+}
+
+function fileRow(file, area, docId) {
+  const isPdf = file.mimeType === 'application/pdf';
+  const preview = el('div', { class: 'file-preview' });
+  preview.hidden = true;
+
+  const openOrView = el('button', { type: 'button', class: 'link-btn', text: isPdf ? 'Open' : 'View' });
+  openOrView.addEventListener('click', () => {
+    if (isPdf) {
+      const url = makeUrl(file.blob);
+      window.open(url, '_blank', 'noopener');
+      releaseUrl(url, 60000);
+      return;
+    }
+    // Photos open inline. Clicking again hides the preview.
+    if (preview.hidden) {
+      if (!preview.firstChild) {
+        const url = makeUrl(file.blob);
+        preview.append(el('img', { src: url, alt: file.name, class: 'file-image' }));
+      }
+      preview.hidden = false;
+      openOrView.textContent = 'Hide';
+    } else {
+      preview.hidden = true;
+      openOrView.textContent = 'View';
+    }
+  });
+
+  const download = el('button', { type: 'button', class: 'link-btn', text: 'Download' });
+  download.addEventListener('click', () => {
+    const url = makeUrl(file.blob);
+    const link = el('a', { href: url, download: file.name, hidden: true });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    releaseUrl(url, 1000);
+  });
+
+  const removeArea = el('span', { class: 'row-inline' });
+  const showRemove = () => {
+    const remove = el('button', { type: 'button', class: 'link-btn', text: 'Remove' });
+    remove.addEventListener('click', showConfirm);
+    removeArea.replaceChildren(remove);
+  };
+  const showConfirm = () => {
+    const confirmButton = el('button', { type: 'button', class: 'link-btn link-danger', text: 'Remove file' });
+    confirmButton.addEventListener('click', async () => {
+      confirmButton.disabled = true;
+      await removeFile(file.id);
+      await renderAttachments(area, docId);
+    });
+    const cancel = el('button', { type: 'button', class: 'link-btn', text: 'Cancel' });
+    cancel.addEventListener('click', showRemove);
+    removeArea.replaceChildren(confirmButton, cancel);
+    cancel.focus();
+  };
+  showRemove();
+
+  return el('li', { class: 'file-item' },
+    el('div', { class: 'file-head' },
+      el('div', { class: 'file-main' },
+        el('span', { class: 'file-name', text: file.name }),
+        el('span', { class: 'doc-meta', text: `${isPdf ? 'PDF' : 'Photo'} · ${formatBytes(file.size)}` }),
+      ),
+      el('div', { class: 'file-actions' }, openOrView, download, removeArea),
+    ),
+    preview,
+  );
+}
+
+// The add control: picks a photo or PDF, stores it, and refreshes the list above it.
+function uploader(docId) {
+  const status = el('p', { class: 'field-hint', role: 'status', 'aria-live': 'polite' });
+  const input = el('input', { type: 'file', accept: ACCEPT, class: 'sr-only', id: `attach-${docId}` });
+
+  input.addEventListener('change', async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    status.textContent = `Saving ${file.name}…`;
+    try {
+      await attachFile(docId, file);
+      status.textContent = `Added ${file.name}.`;
+      await renderAttachments(input.closest('.panel').querySelector('.file-area'), docId);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      input.value = '';
+    }
+  });
+
+  return el('div', { class: 'uploader' },
+    input,
+    el('label', { class: 'btn btn-secondary', for: `attach-${docId}`, text: 'Add photo or PDF' }),
+    status,
+  );
 }
