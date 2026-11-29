@@ -490,17 +490,36 @@ input:disabled { opacity: 0.5; }
 .doc-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
 .doc-item { border-bottom: 1px solid var(--border); }
 
+/* Each row is one link: the whole row is the target, so it shows a hover background, a pointer and a chevron. */
 .doc-row {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
-  padding: 14px 0;
+  margin: 0 -12px;
+  padding: 14px 12px;
+  border-radius: 8px;
   color: var(--text);
   text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease;
 }
 
+.doc-row:hover,
+.doc-row:focus-visible { background: var(--surface-2); }
+
 .doc-row:hover .doc-title { text-decoration: underline; }
+
+.doc-row::after {
+  content: "";
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  margin-left: 4px;
+  border-top: 2px solid var(--muted);
+  border-right: 2px solid var(--muted);
+  transform: rotate(45deg);
+}
 
 .doc-main { display: grid; gap: 2px; min-width: 0; }
 .doc-title { font-weight: 600; overflow-wrap: anywhere; }
