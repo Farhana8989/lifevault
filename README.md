@@ -5,7 +5,11 @@
 **Live:** https://farhana8989.github.io/lifevault/
 
 <p align="center">
-  <img src="assets/screenshots/phone-dashboard.jpg" alt="Dashboard on a phone: reminder banner, status counts and chart" width="260">
+  <img src="assets/screenshots/lifevault-demo.gif" alt="Demo: the dashboard, the document list, and a passport with its number revealed" width="760">
+</p>
+
+<p align="center">
+  <img src="assets/screenshots/phone-dashboard.jpg" alt="Dashboard on a phone: reminder banner and status summary" width="260">
   <img src="assets/screenshots/phone-passport-detail.jpg" alt="Passport detail with an attached scan" width="260">
   <img src="assets/screenshots/phone-documents.jpg" alt="Document list with search, filters and expiry status" width="260">
 </p>
