@@ -17,6 +17,12 @@ export function parseIsoDate(value) {
   return new Date(year, month - 1, day);
 }
 
+// Identifies one reminder in the notified log. Including the expiry date means a renewed document
+// gets fresh reminders, while the old ones stay recorded only for the old date.
+export function reminderKey(doc, days) {
+  return `${doc.id}:${doc.expiryDate}:${days}`;
+}
+
 export function statusLabel(key) {
   return t(`status.${key}`);
 }

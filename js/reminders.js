@@ -2,7 +2,7 @@
 // and the .ics calendar export.
 
 import { listDocuments, getSetting, setSetting, isUnlocked } from './db.js';
-import { getStatus, daysUntil, STATUS } from './status.js';
+import { getStatus, daysUntil, reminderKey, STATUS } from './status.js';
 import { t } from './i18n.js';
 
 export const NOTIFIED_KEY = 'notifiedLog';
@@ -23,7 +23,7 @@ export function pendingReminders(docs, log, today = new Date()) {
   for (const doc of docs) {
     if (!doc.expiryDate) continue;
     const daysLeft = daysUntil(doc.expiryDate, today);
-    const offsets = doc.reminderDays.filter((d) => daysLeft <= d && !log[`${doc.id}:${d}`]);
+    const offsets = doc.reminderDays.filter((d) => daysLeft <= d && !log[reminderKey(doc, d)]);
     if (offsets.length) pending.push({ doc, daysLeft, offsets });
   }
   return pending;
@@ -52,9 +52,12 @@ export async function checkReminders(today = new Date()) {
 
   const docs = await listDocuments();
   const stored = (await getSetting(NOTIFIED_KEY, {})) ?? {};
-  // Forget entries for documents that no longer exist, so the log does not grow forever.
-  const live = new Set(docs.map((doc) => doc.id));
-  const log = Object.fromEntries(Object.entries(stored).filter(([key]) => live.has(key.split(':')[0])));
+  // Forget entries for deleted documents and for expiry dates they no longer have, so the log stays small.
+  const currentExpiry = new Map(docs.map((doc) => [doc.id, doc.expiryDate]));
+  const log = Object.fromEntries(Object.entries(stored).filter(([key]) => {
+    const [id, expiry] = key.split(':');
+    return currentExpiry.has(id) && currentExpiry.get(id) === expiry;
+  }));
   const pruned = Object.keys(log).length !== Object.keys(stored).length;
   const pending = pendingReminders(docs, log, today);
 
@@ -70,7 +73,7 @@ export async function checkReminders(today = new Date()) {
       body: t('notify.body'),
       tag: doc.id,
     });
-    for (const d of offsets) updated[`${doc.id}:${d}`] = stamp;
+    for (const d of offsets) updated[reminderKey(doc, d)] = stamp;
   }
   await setSetting(NOTIFIED_KEY, updated);
   return pending;

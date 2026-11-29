@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getStatus, daysUntil, countdownText, sortByExpiry, countByStatus, STATUS } from '../js/status.js';
+import { getStatus, daysUntil, countdownText, sortByExpiry, countByStatus, reminderKey, STATUS } from '../js/status.js';
 import { t, tp, setLanguage } from '../js/i18n.js';
 import { reminderSummary } from '../js/ui/format.js';
 import { deriveKey, newSalt, sealBytes, openBytes, sealJson, openJson, encodeText, decodeText } from '../js/crypto.js';
@@ -73,6 +73,15 @@ test('sorting puts expired first and documents without expiry last', () => {
     { title: 'soon', expiryDate: iso(2026, 12, 10), reminderDays: [30] },
   ];
   assert.deepEqual(sortByExpiry(docs, TODAY).map((d) => d.title), ['expired', 'soon', 'later', 'none']);
+});
+
+test('a renewed document gets fresh reminder keys, so its reminders fire again', () => {
+  const before = { id: 'abc', expiryDate: iso(2026, 12, 14) };
+  const after = { id: 'abc', expiryDate: iso(2027, 12, 14) };
+  // Reminders already sent for the old expiry must not block the new one.
+  const log = { [reminderKey(before, 30)]: 1 };
+  assert.equal(log[reminderKey(after, 30)], undefined);
+  assert.notEqual(reminderKey(before, 30), reminderKey(after, 30));
 });
 
 test('counts add up to the number of documents', () => {
