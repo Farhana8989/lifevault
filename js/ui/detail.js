@@ -3,6 +3,7 @@
 import { getDocument, deleteDocument } from '../db.js';
 import { CATEGORY_LABELS, formatDate, formatTimestamp, maskNumber, reminderSummary } from './format.js';
 import { el, renderNotFound } from './dom.js';
+import { buildIcs } from '../reminders.js';
 
 export async function render(container, params = {}) {
   const hashAtStart = location.hash;
@@ -28,6 +29,9 @@ function buildDetail(doc) {
         el('p', { class: 'meta', text: meta }),
       ),
       el('div', { class: 'btn-row' },
+        doc.expiryDate
+          ? el('button', { type: 'button', class: 'btn btn-secondary', text: 'Add to calendar', on: { click: () => downloadIcs(doc) } })
+          : null,
         el('a', { class: 'btn btn-secondary', href: editHref, text: 'Edit' }),
       ),
     ),
@@ -68,6 +72,18 @@ function buildDetail(doc) {
 
     el('p', { class: 'muted small', text: `Last updated ${formatTimestamp(doc.updatedAt)}` }),
   );
+}
+
+// Downloads a calendar file. The phone's calendar then alerts even when the app is closed.
+function downloadIcs(doc) {
+  const blob = new Blob([buildIcs(doc)], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const slug = doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'document';
+  const link = el('a', { href: url, download: `${slug}-expiry.ics`, hidden: true });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function fact(label, value) {

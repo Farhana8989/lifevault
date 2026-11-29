@@ -2,6 +2,7 @@
 
 import { openDatabase, getSetting, setSetting } from './db.js';
 import { startRouter } from './router.js';
+import { checkReminders, CHECK_INTERVAL_MS } from './reminders.js';
 import * as dashboard from './ui/dashboard.js';
 import * as documents from './ui/documents.js';
 import * as form from './ui/form.js';
@@ -96,6 +97,14 @@ async function boot() {
 
   await initTheme();
   startRouter(outlet, views, (route) => highlightNav(route.name));
+
+  // Check reminders now, then every hour while the app is open.
+  runReminderCheck();
+  setInterval(runReminderCheck, CHECK_INTERVAL_MS);
+}
+
+function runReminderCheck() {
+  checkReminders().catch((error) => console.error('Reminder check failed.', error));
 }
 
 boot();
