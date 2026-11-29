@@ -13,6 +13,11 @@ export const MIN_BACKUP_PASSWORD = 12;
 
 const APP = 'lifevault';
 const VERSION = 1;
+const SAFE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+
+function safeMimeType(type) {
+  return SAFE_MIME_TYPES.has(type) ? type : 'application/octet-stream';
+}
 
 // Returns a message if the password is not acceptable, or null if it is.
 export function backupPasswordProblem(password, confirm) {
@@ -88,10 +93,11 @@ export async function readBackup(file, password) {
         id: entry.id,
         docId: entry.docId,
         name: entry.name,
-        mimeType: entry.mimeType,
         size: entry.size,
         createdAt: entry.createdAt,
-        blob: new Blob([fromBase64(entry.data)], { type: entry.mimeType }),
+        // Only photo and PDF types may render in the app's origin. Anything else is stored as an opaque download.
+        mimeType: safeMimeType(entry.mimeType),
+        blob: new Blob([fromBase64(entry.data)], { type: safeMimeType(entry.mimeType) }),
       })),
     },
   };
