@@ -51,10 +51,17 @@ export async function checkReminders(today = new Date()) {
   if (!isUnlocked()) return []; // Documents are unreadable while locked.
 
   const docs = await listDocuments();
-  const log = (await getSetting(NOTIFIED_KEY, {})) ?? {};
+  const stored = (await getSetting(NOTIFIED_KEY, {})) ?? {};
+  // Forget entries for documents that no longer exist, so the log does not grow forever.
+  const live = new Set(docs.map((doc) => doc.id));
+  const log = Object.fromEntries(Object.entries(stored).filter(([key]) => live.has(key.split(':')[0])));
+  const pruned = Object.keys(log).length !== Object.keys(stored).length;
   const pending = pendingReminders(docs, log, today);
 
-  if (pending.length === 0 || !notificationsGranted()) return pending;
+  if (pending.length === 0 || !notificationsGranted()) {
+    if (pruned) await setSetting(NOTIFIED_KEY, log);
+    return pending;
+  }
 
   const updated = { ...log };
   const stamp = Date.now();

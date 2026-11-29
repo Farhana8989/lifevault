@@ -532,7 +532,7 @@ let current = 'en';
 
 export function setLanguage(lang) {
   current = STRINGS[lang] ? lang : 'en';
-  document.documentElement.lang = current;
+  if (typeof document !== 'undefined') document.documentElement.lang = current;
 }
 
 export function getLanguage() {

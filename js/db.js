@@ -307,7 +307,7 @@ export async function buildPayload({ docIds = null } = {}) {
 // 'merge' adds documents and members, overwriting any with the same id.
 export async function importPayload(payload, mode = 'replace') {
   requireUnlocked();
-  const docs = payload.documents;
+  const docs = payload.documents.map(normalizeDocument);
   for (const doc of docs) validate(doc);
 
   const sealedDocs = [];
@@ -396,6 +396,25 @@ async function openFileRow(key, row) {
     size: meta.size,
     createdAt: meta.createdAt,
     blob: new Blob([bytes], { type: meta.mimeType }),
+  };
+}
+
+// Fills in missing or mistyped fields from a backup, so a malformed file cannot break the views later.
+function normalizeDocument(doc) {
+  const category = CATEGORY_KEYS.includes(doc.category) ? doc.category : 'other';
+  return {
+    id: String(doc.id),
+    title: typeof doc.title === 'string' ? doc.title.trim() : '',
+    category,
+    number: typeof doc.number === 'string' ? doc.number : '',
+    issuer: typeof doc.issuer === 'string' ? doc.issuer : '',
+    issueDate: doc.issueDate || null,
+    expiryDate: doc.expiryDate || null,
+    reminderDays: Array.isArray(doc.reminderDays) ? doc.reminderDays.filter((d) => Number.isInteger(d) && d > 0) : DEFAULT_REMINDERS[category],
+    fileIds: Array.isArray(doc.fileIds) ? doc.fileIds.map(String) : [],
+    notes: typeof doc.notes === 'string' ? doc.notes : '',
+    createdAt: Number(doc.createdAt) || Date.now(),
+    updatedAt: Number(doc.updatedAt) || Date.now(),
   };
 }
 
