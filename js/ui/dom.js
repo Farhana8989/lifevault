@@ -23,6 +23,15 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
+// A heading, a line of explanation and an optional action, used when a list has nothing to show.
+export function emptyState({ title, text, action = null }) {
+  return el('section', { class: 'empty-state' },
+    el('h2', { text: title }),
+    el('p', { class: 'muted', text }),
+    action,
+  );
+}
+
 export function renderNotFound(container) {
   container.append(
     el('section', { class: 'card placeholder' },

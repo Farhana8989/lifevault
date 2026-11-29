@@ -1,5 +1,7 @@
 // Display helpers shared by the views: category labels, reminder options, dates and masking.
 
+import { parseIsoDate } from '../status.js';
+
 export const CATEGORY_LABELS = {
   nid: 'National ID',
   passport: 'Passport',
@@ -13,12 +15,6 @@ export const CATEGORY_LABELS = {
 
 // Every reminder offset the defaults in PLAN.md section 5 use, in days before expiry.
 export const REMINDER_OPTIONS = [1, 3, 7, 30, 60, 90, 180];
-
-// Parses YYYY-MM-DD as a local date. new Date('2027-03-15') would read it as UTC.
-export function parseIsoDate(value) {
-  const [year, month, day] = value.split('-').map(Number);
-  return new Date(year, month - 1, day);
-}
 
 export function formatDate(isoDate) {
   if (!isoDate) return '';
