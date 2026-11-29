@@ -88,7 +88,8 @@ function buildPage(docs, today) {
 }
 
 // Exported so the dashboard uses the same row.
-export function docRow(doc, today = new Date()) {
+// compact: title, issuer and countdown only (used on the dashboard). The full row adds the status badge and date.
+export function docRow(doc, today = new Date(), { compact = false } = {}) {
   const info = getStatus(doc, today);
   const meta = [categoryLabel(doc.category), doc.issuer].filter(Boolean).join(' · ');
 
@@ -98,11 +99,14 @@ export function docRow(doc, today = new Date()) {
         el('span', { class: 'doc-title', text: doc.title }),
         el('span', { class: 'doc-meta', text: meta }),
       ),
-      el('div', { class: 'doc-status' },
-        statusBadge(info.key),
-        el('span', { class: 'doc-countdown', text: countdownText(info) }),
-        doc.expiryDate ? el('span', { class: 'doc-meta', text: formatDate(doc.expiryDate) }) : null,
-      ),
+      compact
+        ? el('div', { class: 'doc-status' },
+          el('span', { class: 'doc-countdown', text: countdownText(info) }))
+        : el('div', { class: 'doc-status' },
+          statusBadge(info.key),
+          el('span', { class: 'doc-countdown', text: countdownText(info) }),
+          doc.expiryDate ? el('span', { class: 'doc-meta', text: formatDate(doc.expiryDate) }) : null,
+        ),
     ),
   );
 }

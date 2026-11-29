@@ -1,7 +1,7 @@
-// Dashboard: reminder banner, status summary with chart, and the documents that expire next.
+// Dashboard: reminder banner, one status block (chart and legend), and the documents that expire next.
 
 import { listDocuments } from '../db.js';
-import { getStatus, countByStatus, countdownText, statusLabel } from '../status.js';
+import { getStatus, countByStatus, statusLabel } from '../status.js';
 import { attentionItems } from '../reminders.js';
 import { formatTimestamp } from './format.js';
 import { el, emptyState } from './dom.js';
@@ -52,7 +52,7 @@ async function mountChart(canvas, counts) {
     };
     window.addEventListener('themechange', themeListener);
   } catch (error) {
-    console.warn('The status chart could not load. The counts below still show every status.', error);
+    console.warn('The status chart could not load. The legend below still shows every status.', error);
     canvas.closest('.chart-box')?.remove();
   }
 }
@@ -83,14 +83,6 @@ function buildDashboard(docs, today) {
   const counts = countByStatus(docs, today);
   const attention = attentionItems(docs, today);
 
-  const summary = el('dl', { class: 'summary' },
-    STATUS_ORDER.map((key) =>
-      el('div', { class: `summary-cell summary-${key}` },
-        el('dt', { text: statusLabel(key) }),
-        el('dd', { text: String(counts[key]) }),
-      )),
-  );
-
   const canvas = el('canvas', {
     role: 'img',
     'aria-label': t('dash.chart') + ': ' + STATUS_ORDER
@@ -98,9 +90,18 @@ function buildDashboard(docs, today) {
       .join(', '),
   });
 
-  const overview = el('div', { class: 'status-overview' },
-    summary,
+  const legend = el('ul', { class: 'legend' }, STATUS_ORDER.map((key) =>
+    el('li', {},
+      el('span', { class: 'legend-name' },
+        el('span', { class: `legend-dot status-${key}`, 'aria-hidden': 'true' }),
+        statusLabel(key),
+      ),
+      el('span', { class: 'legend-count', text: String(counts[key]) }),
+    )));
+
+  const statusBlock = el('section', { class: 'status-block' },
     el('div', { class: 'chart-box' }, canvas),
+    legend,
   );
 
   // Documents with an expiry date, soonest first. Expired documents lead.
@@ -112,13 +113,13 @@ function buildDashboard(docs, today) {
     .map(({ doc }) => doc);
 
   const nextList = dated.length
-    ? el('ul', { class: 'doc-list' }, dated.map((doc) => docRow(doc, today)))
+    ? el('ul', { class: 'doc-list' }, dated.map((doc) => docRow(doc, today, { compact: true })))
     : el('p', { class: 'muted', text: t('dash.noExpiry') });
 
   const node = el('section', { class: 'page' },
     header,
-    attention.length ? attentionBanner(attention, counts) : null,
-    overview,
+    attention.length ? attentionBanner(attention) : null,
+    statusBlock,
     el('section', { class: 'panel' },
       el('div', { class: 'section-head' },
         el('h2', { text: t('dash.next') }),
@@ -131,21 +132,14 @@ function buildDashboard(docs, today) {
   return { node, canvas, counts };
 }
 
-function attentionBanner(items, counts) {
-  const headline = tp('dash.attention', items.length);
-  const urgent = counts.expired > 0;
-
-  return el('section', {
-    class: urgent ? 'banner banner-urgent' : 'banner',
-    'aria-labelledby': 'banner-title',
-  },
-    el('h2', { id: 'banner-title', text: headline }),
+function attentionBanner(items) {
+  return el('section', { class: 'banner', 'aria-labelledby': 'banner-title' },
+    el('h2', { id: 'banner-title', text: tp('dash.attention', items.length) }),
     el('ul', { class: 'banner-list' },
       items.map(({ doc, info }) =>
         el('li', {},
           el('a', { href: `#/doc/${encodeURIComponent(doc.id)}`, text: doc.title }),
           statusBadge(info.key),
-          el('span', { class: 'muted', text: countdownText(info) }),
         ))),
   );
 }

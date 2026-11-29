@@ -449,13 +449,10 @@ input:disabled { opacity: 0.5; }
   display: grid;
   gap: 12px;
   padding: 16px;
-  border: 1px solid var(--border-strong);
-  border-left: 4px solid var(--status-due);
+  border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--surface);
 }
-
-.banner-urgent { border-left-color: var(--status-expired); }
 .banner h2 { font-size: 1rem; margin: 0; }
 .banner-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 
@@ -545,6 +542,47 @@ input:disabled { opacity: 0.5; }
 
 .empty-state h2 { font-size: 1.125rem; margin: 0; }
 .empty-state p { margin: 0 0 8px; }
+
+/* ---------- Dashboard status block: one chart with a plain legend ---------- */
+.status-block {
+  display: grid;
+  gap: 20px;
+  align-items: center;
+}
+
+.status-block .chart-box { height: 180px; max-width: 220px; margin: 0 auto; width: 100%; }
+
+@media (min-width: 600px) {
+  .status-block { grid-template-columns: 240px 1fr; gap: 32px; }
+  .status-block .chart-box { margin: 0; }
+}
+
+.legend { list-style: none; margin: 0; padding: 0; }
+
+.legend li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9375rem;
+}
+
+.legend li:first-child { border-top: 1px solid var(--border); }
+.legend-name { display: inline-flex; align-items: center; gap: 10px; }
+.legend-count { font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--status-none);
+}
+
+.legend-dot.status-expired { background: var(--status-expired); }
+.legend-dot.status-due { background: var(--status-due); }
+.legend-dot.status-valid { background: var(--status-valid); }
+.legend-dot.status-none { background: var(--status-none); }
 
 /* ---------- Visually hidden (keeps file inputs focusable) ---------- */
 .sr-only {
