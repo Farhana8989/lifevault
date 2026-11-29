@@ -7,6 +7,7 @@ import {
   hasPin, renderSetupScreen, renderLockScreen, startAutoLock, markActivity, LOCK_EVENT,
 } from './lock.js';
 import { t, setLanguage, detectLanguage, applyStaticStrings } from './i18n.js';
+import { initInstall } from './install.js';
 import * as dashboard from './ui/dashboard.js';
 import * as documents from './ui/documents.js';
 import * as form from './ui/form.js';
@@ -167,4 +168,5 @@ async function boot() {
   }
 }
 
+initInstall(); // Listen for the install prompt before the page finishes loading.
 boot();

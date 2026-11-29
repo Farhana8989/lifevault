@@ -12,6 +12,9 @@ import {
   createBackup, restoreBackup, backupPasswordProblem, backupFileName, downloadBlob, MIN_BACKUP_PASSWORD,
 } from '../backup.js';
 import { formatTimestamp } from './format.js';
+import {
+  canPromptInstall, isInstalled, promptInstall, onInstallChange,
+} from '../install.js';
 import { t, tp, getLanguage, setLanguage, applyStaticStrings } from '../i18n.js';
 
 export const LANGUAGE_EVENT = 'lifevault:language';
@@ -35,12 +38,52 @@ export async function render(container) {
       el('div', { class: 'page-header' },
         el('div', {}, el('h1', { text: t('settings.title') })),
       ),
+      appPanel(),
       languagePanel(language),
       securityPanel(lockMinutes),
       backupPanel(lastBackupAt, rerender),
       familyPanel(documents, members, rerender),
       reminderPanel(),
     ),
+  );
+}
+
+// --- App install -----------------------------------------------------------
+
+function appPanel() {
+  const status = el('p', { class: 'muted' });
+  const action = el('div', { class: 'btn-row' });
+
+  const update = () => {
+    action.replaceChildren();
+    if (isInstalled()) {
+      status.textContent = t('settings.app.installed');
+      return;
+    }
+    if (canPromptInstall()) {
+      status.textContent = t('settings.app.canInstall');
+      action.append(el('button', {
+        type: 'button', class: 'btn btn-primary', text: t('settings.app.install'),
+        on: {
+          click: async () => {
+            const outcome = await promptInstall();
+            if (outcome === 'accepted') status.textContent = t('settings.app.installed');
+          },
+        },
+      }));
+      return;
+    }
+    status.textContent = t('settings.app.manual');
+  };
+
+  update();
+  onInstallChange(() => {
+    if (status.isConnected) update();
+  });
+  return el('section', { class: 'panel' },
+    el('h2', { text: t('settings.app.title') }),
+    status,
+    action,
   );
 }
 
