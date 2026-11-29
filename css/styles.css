@@ -24,6 +24,12 @@
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
+/* Bangla uses the system's Bengali fonts (Nirmala UI on Windows, Noto Sans Bengali on Android), so nothing extra loads. */
+:lang(bn) {
+  font-family: "Noto Sans Bengali", "Nirmala UI", "Vrinda", system-ui, sans-serif;
+  line-height: 1.7;
+}
+
 /* ---------- Tokens: dark ---------- */
 :root[data-theme="dark"] {
   color-scheme: dark;

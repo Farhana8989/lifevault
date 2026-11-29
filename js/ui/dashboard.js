@@ -1,11 +1,12 @@
 // Dashboard: reminder banner, status summary with chart, and the documents that expire next.
 
 import { listDocuments } from '../db.js';
-import { getStatus, countByStatus, countdownText, STATUS_LABELS } from '../status.js';
+import { getStatus, countByStatus, countdownText, statusLabel } from '../status.js';
 import { attentionItems } from '../reminders.js';
 import { formatTimestamp } from './format.js';
 import { el, emptyState } from './dom.js';
 import { docRow, statusBadge } from './documents.js';
+import { t, tp } from '../i18n.js';
 
 const NEXT_LIMIT = 5;
 const STATUS_ORDER = ['expired', 'due', 'valid', 'none'];
@@ -59,8 +60,8 @@ async function mountChart(canvas, counts) {
 function buildDashboard(docs, today) {
   const header = el('div', { class: 'page-header' },
     el('div', {},
-      el('h1', { text: 'Dashboard' }),
-      el('p', { class: 'meta', text: `As of ${formatTimestamp(today.getTime())}` }),
+      el('h1', { text: t('dash.title') }),
+      el('p', { class: 'meta', text: t('dash.asOf', { date: formatTimestamp(today.getTime()) }) }),
     ),
   );
 
@@ -69,9 +70,9 @@ function buildDashboard(docs, today) {
       node: el('section', { class: 'page' },
         header,
         emptyState({
-          title: 'Nothing to track yet',
-          text: 'Once you add documents, their status and expiry countdowns appear here.',
-          action: el('a', { class: 'btn btn-primary', href: '#/add', text: 'Add a document' }),
+          title: t('dash.emptyTitle'),
+          text: t('dash.emptyText'),
+          action: el('a', { class: 'btn btn-primary', href: '#/add', text: t('dash.emptyAction') }),
         }),
       ),
       canvas: null,
@@ -85,14 +86,16 @@ function buildDashboard(docs, today) {
   const summary = el('dl', { class: 'summary' },
     STATUS_ORDER.map((key) =>
       el('div', { class: `summary-cell summary-${key}` },
-        el('dt', { text: STATUS_LABELS[key] }),
+        el('dt', { text: statusLabel(key) }),
         el('dd', { text: String(counts[key]) }),
       )),
   );
 
   const canvas = el('canvas', {
     role: 'img',
-    'aria-label': STATUS_ORDER.map((key) => `${counts[key]} ${STATUS_LABELS[key].toLowerCase()}`).join(', '),
+    'aria-label': t('dash.chart') + ': ' + STATUS_ORDER
+      .map((key) => t('dash.countPhrase', { n: counts[key], label: statusLabel(key).toLowerCase() }))
+      .join(', '),
   });
 
   const overview = el('div', { class: 'status-overview' },
@@ -110,7 +113,7 @@ function buildDashboard(docs, today) {
 
   const nextList = dated.length
     ? el('ul', { class: 'doc-list' }, dated.map((doc) => docRow(doc, today)))
-    : el('p', { class: 'muted', text: 'None of your documents have an expiry date.' });
+    : el('p', { class: 'muted', text: t('dash.noExpiry') });
 
   const node = el('section', { class: 'page' },
     header,
@@ -118,8 +121,8 @@ function buildDashboard(docs, today) {
     overview,
     el('section', { class: 'panel' },
       el('div', { class: 'section-head' },
-        el('h2', { text: 'Next to expire' }),
-        el('a', { class: 'back-link', href: '#/documents', text: 'All documents' }),
+        el('h2', { text: t('dash.next') }),
+        el('a', { class: 'back-link', href: '#/documents', text: t('dash.allDocs') }),
       ),
       nextList,
     ),
@@ -129,8 +132,7 @@ function buildDashboard(docs, today) {
 }
 
 function attentionBanner(items, counts) {
-  const count = items.length;
-  const headline = count === 1 ? '1 document needs attention' : `${count} documents need attention`;
+  const headline = tp('dash.attention', items.length);
   const urgent = counts.expired > 0;
 
   return el('section', {

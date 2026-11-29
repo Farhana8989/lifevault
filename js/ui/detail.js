@@ -1,10 +1,11 @@
-// Single document view: details, masked number, reminders, notes and delete.
+// Single document view: details, masked number, reminders, notes, attachments, calendar and delete.
 
 import { getDocument, deleteDocument, listFiles, removeFile } from '../db.js';
-import { CATEGORY_LABELS, formatDate, formatTimestamp, maskNumber, reminderSummary } from './format.js';
+import { categoryLabel, formatDate, formatTimestamp, maskNumber, reminderSummary } from './format.js';
 import { el, renderNotFound } from './dom.js';
 import { buildIcs } from '../reminders.js';
 import { attachFile, formatBytes, ACCEPT } from '../files.js';
+import { t } from '../i18n.js';
 
 export async function render(container, params = {}) {
   const hashAtStart = location.hash;
@@ -21,61 +22,61 @@ export async function render(container, params = {}) {
 }
 
 function buildDetail(doc) {
-  const meta = [CATEGORY_LABELS[doc.category], doc.issuer].filter(Boolean).join(' · ');
+  const meta = [categoryLabel(doc.category), doc.issuer].filter(Boolean).join(' · ');
   const editHref = `#/edit/${encodeURIComponent(doc.id)}`;
 
   return el('section', { class: 'page' },
     el('div', { class: 'page-header' },
       el('div', {},
-        el('a', { class: 'back-link', href: '#/documents', text: 'Back to documents' }),
+        el('a', { class: 'back-link', href: '#/documents', text: t('detail.backDocs') }),
         el('h1', { text: doc.title }),
         el('p', { class: 'meta', text: meta }),
       ),
       el('div', { class: 'btn-row' },
         doc.expiryDate
-          ? el('button', { type: 'button', class: 'btn btn-secondary', text: 'Add to calendar', on: { click: () => downloadIcs(doc) } })
+          ? el('button', { type: 'button', class: 'btn btn-secondary', text: t('detail.calendar'), on: { click: () => downloadIcs(doc) } })
           : null,
-        el('a', { class: 'btn btn-secondary', href: editHref, text: 'Edit' }),
+        el('a', { class: 'btn btn-secondary', href: editHref, text: t('detail.edit') }),
       ),
     ),
 
     el('section', { class: 'panel' },
-      el('h2', { text: 'Details' }),
+      el('h2', { text: t('detail.details') }),
       el('dl', { class: 'facts' },
-        fact('Category', CATEGORY_LABELS[doc.category]),
-        fact('Document number', numberValue(doc.number)),
-        fact('Issuer', doc.issuer || '—'),
-        fact('Issue date', doc.issueDate ? formatDate(doc.issueDate) : '—'),
-        fact('Expiry date', doc.expiryDate ? formatDate(doc.expiryDate) : 'No expiry'),
+        fact(t('detail.factCategory'), categoryLabel(doc.category)),
+        fact(t('detail.factNumber'), numberValue(doc.number)),
+        fact(t('detail.factIssuer'), doc.issuer || '—'),
+        fact(t('detail.factIssueDate'), doc.issueDate ? formatDate(doc.issueDate) : '—'),
+        fact(t('detail.factExpiry'), doc.expiryDate ? formatDate(doc.expiryDate) : t('detail.noExpiryValue')),
       ),
     ),
 
     el('section', { class: 'panel' },
-      el('h2', { text: 'Reminders' }),
+      el('h2', { text: t('detail.reminders') }),
       el('p', { text: reminderText(doc) }),
     ),
 
     doc.notes
       ? el('section', { class: 'panel' },
-        el('h2', { text: 'Notes' }),
+        el('h2', { text: t('detail.notes') }),
         el('p', { class: 'pre-wrap', text: doc.notes }),
       )
       : null,
 
     el('section', { class: 'panel' },
-      el('h2', { text: 'Attachments' }),
-      el('p', { class: 'field-hint', text: 'Photos are resized to 1600 px and saved as JPEG. PDFs are kept as they are. Files stay on this device.' }),
+      el('h2', { text: t('detail.attachments') }),
+      el('p', { class: 'field-hint', text: t('detail.attachHint') }),
       el('div', { class: 'file-area' }),
       uploader(doc.id),
     ),
 
     el('section', { class: 'panel' },
-      el('h2', { text: 'Delete document' }),
-      el('p', { class: 'muted', text: 'Removes this document and its attached files from this device.' }),
+      el('h2', { text: t('detail.deleteTitle') }),
+      el('p', { class: 'muted', text: t('detail.deleteHint') }),
       deleteControl(doc),
     ),
 
-    el('p', { class: 'muted small', text: `Last updated ${formatTimestamp(doc.updatedAt)}` }),
+    el('p', { class: 'muted small', text: t('detail.updated', { date: formatTimestamp(doc.updatedAt) }) }),
   );
 }
 
@@ -104,11 +105,11 @@ function numberValue(number) {
   if (!number) return '—';
 
   const shown = el('span', { class: 'mono', text: maskNumber(number) });
-  const toggle = el('button', { type: 'button', class: 'link-btn', 'aria-pressed': 'false', text: 'Show' });
+  const toggle = el('button', { type: 'button', class: 'link-btn', 'aria-pressed': 'false', text: t('detail.show') });
   toggle.addEventListener('click', () => {
     const revealed = toggle.getAttribute('aria-pressed') === 'true';
     toggle.setAttribute('aria-pressed', String(!revealed));
-    toggle.textContent = revealed ? 'Show' : 'Hide';
+    toggle.textContent = revealed ? t('detail.show') : t('detail.hide');
     shown.textContent = revealed ? maskNumber(number) : number;
   });
 
@@ -116,9 +117,9 @@ function numberValue(number) {
 }
 
 function reminderText(doc) {
-  if (!doc.expiryDate) return 'This document does not expire, so no reminders are set.';
-  if (doc.reminderDays.length === 0) return 'No reminders set.';
-  return `Remind me ${reminderSummary(doc.reminderDays)} before expiry.`;
+  if (!doc.expiryDate) return t('detail.noReminders');
+  if (doc.reminderDays.length === 0) return t('detail.reminderNone');
+  return t('detail.remindBefore', { days: reminderSummary(doc.reminderDays) });
 }
 
 // Delete asks for a second click, so a stray tap cannot remove a document.
@@ -127,13 +128,13 @@ function deleteControl(doc) {
 
   const showButton = () => {
     slot.replaceChildren(
-      el('button', { type: 'button', class: 'btn btn-danger', text: 'Delete document', on: { click: showConfirm } }),
+      el('button', { type: 'button', class: 'btn btn-danger', text: t('detail.deleteBtn'), on: { click: showConfirm } }),
     );
   };
 
   const showConfirm = () => {
     const confirmButton = el('button', {
-      type: 'button', class: 'btn btn-danger', text: 'Delete permanently',
+      type: 'button', class: 'btn btn-danger', text: t('detail.deleteConfirm'),
       on: {
         click: async () => {
           confirmButton.disabled = true;
@@ -142,11 +143,11 @@ function deleteControl(doc) {
         },
       },
     });
-    const cancelButton = el('button', { type: 'button', class: 'btn btn-secondary', text: 'Cancel', on: { click: showButton } });
+    const cancelButton = el('button', { type: 'button', class: 'btn btn-secondary', text: t('detail.cancel'), on: { click: showButton } });
 
     slot.replaceChildren(
-      el('div', { class: 'confirm', role: 'group', 'aria-label': 'Confirm delete' },
-        el('p', { text: `Delete "${doc.title}"? This cannot be undone.` }),
+      el('div', { class: 'confirm', role: 'group', 'aria-label': t('detail.confirmLabel') },
+        el('p', { text: t('detail.deleteQ', { title: doc.title }) }),
         el('div', { class: 'btn-row' }, confirmButton, cancelButton),
       ),
     );
@@ -187,7 +188,7 @@ async function renderAttachments(area, docId) {
 
   area.replaceChildren();
   if (files.length === 0) {
-    area.append(el('p', { class: 'muted', text: 'No files attached.' }));
+    area.append(el('p', { class: 'muted', text: t('detail.noFiles') }));
     return;
   }
   area.append(el('ul', { class: 'file-list' }, files.map((file) => fileRow(file, area, docId))));
@@ -198,7 +199,7 @@ function fileRow(file, area, docId) {
   const preview = el('div', { class: 'file-preview' });
   preview.hidden = true;
 
-  const openOrView = el('button', { type: 'button', class: 'link-btn', text: isPdf ? 'Open' : 'View' });
+  const openOrView = el('button', { type: 'button', class: 'link-btn', text: isPdf ? t('detail.open') : t('detail.view') });
   openOrView.addEventListener('click', () => {
     if (isPdf) {
       const url = makeUrl(file.blob);
@@ -213,14 +214,14 @@ function fileRow(file, area, docId) {
         preview.append(el('img', { src: url, alt: file.name, class: 'file-image' }));
       }
       preview.hidden = false;
-      openOrView.textContent = 'Hide';
+      openOrView.textContent = t('detail.hide');
     } else {
       preview.hidden = true;
-      openOrView.textContent = 'View';
+      openOrView.textContent = t('detail.view');
     }
   });
 
-  const download = el('button', { type: 'button', class: 'link-btn', text: 'Download' });
+  const download = el('button', { type: 'button', class: 'link-btn', text: t('detail.download') });
   download.addEventListener('click', () => {
     const url = makeUrl(file.blob);
     const link = el('a', { href: url, download: file.name, hidden: true });
@@ -232,18 +233,18 @@ function fileRow(file, area, docId) {
 
   const removeArea = el('span', { class: 'row-inline' });
   const showRemove = () => {
-    const remove = el('button', { type: 'button', class: 'link-btn', text: 'Remove' });
+    const remove = el('button', { type: 'button', class: 'link-btn', text: t('detail.remove') });
     remove.addEventListener('click', showConfirm);
     removeArea.replaceChildren(remove);
   };
   const showConfirm = () => {
-    const confirmButton = el('button', { type: 'button', class: 'link-btn link-danger', text: 'Remove file' });
+    const confirmButton = el('button', { type: 'button', class: 'link-btn link-danger', text: t('detail.removeFile') });
     confirmButton.addEventListener('click', async () => {
       confirmButton.disabled = true;
       await removeFile(file.id);
       await renderAttachments(area, docId);
     });
-    const cancel = el('button', { type: 'button', class: 'link-btn', text: 'Cancel' });
+    const cancel = el('button', { type: 'button', class: 'link-btn', text: t('detail.cancel') });
     cancel.addEventListener('click', showRemove);
     removeArea.replaceChildren(confirmButton, cancel);
     cancel.focus();
@@ -254,7 +255,7 @@ function fileRow(file, area, docId) {
     el('div', { class: 'file-head' },
       el('div', { class: 'file-main' },
         el('span', { class: 'file-name', text: file.name }),
-        el('span', { class: 'doc-meta', text: `${isPdf ? 'PDF' : 'Photo'} · ${formatBytes(file.size)}` }),
+        el('span', { class: 'doc-meta', text: `${isPdf ? t('detail.pdf') : t('detail.photo')} · ${formatBytes(file.size)}` }),
       ),
       el('div', { class: 'file-actions' }, openOrView, download, removeArea),
     ),
@@ -270,10 +271,10 @@ function uploader(docId) {
   input.addEventListener('change', async () => {
     const file = input.files?.[0];
     if (!file) return;
-    status.textContent = `Saving ${file.name}…`;
+    status.textContent = t('detail.saving', { name: file.name });
     try {
       await attachFile(docId, file);
-      status.textContent = `Added ${file.name}.`;
+      status.textContent = t('detail.added', { name: file.name });
       await renderAttachments(input.closest('.panel').querySelector('.file-area'), docId);
     } catch (error) {
       status.textContent = error.message;
@@ -284,7 +285,7 @@ function uploader(docId) {
 
   return el('div', { class: 'uploader' },
     input,
-    el('label', { class: 'btn btn-secondary', for: `attach-${docId}`, text: 'Add photo or PDF' }),
+    el('label', { class: 'btn btn-secondary', for: `attach-${docId}`, text: t('detail.addFile') }),
     status,
   );
 }

@@ -5,6 +5,7 @@ import {
 } from './db.js';
 import { deriveKey, newSalt, sealBytes, openBytes, encodeText, decodeText } from './crypto.js';
 import { el } from './ui/dom.js';
+import { t, tp } from './i18n.js';
 
 export const LOCK_EVENT = 'lifevault:lock';
 export const LOCK_OPTIONS = [1, 5, 15, 30];
@@ -24,7 +25,7 @@ export function hasPin() {
 // Returns a message if the PIN is not acceptable, or null if it is.
 export function pinProblem(pin) {
   if (!/^\d+$/.test(pin) || pin.length < MIN_PIN_LENGTH) {
-    return `Use at least ${MIN_PIN_LENGTH} digits.`;
+    return t('pin.tooShort', { min: MIN_PIN_LENGTH });
   }
   return null;
 }
@@ -90,9 +91,9 @@ export async function tryUnlock(pin) {
 
 export function renderSetupScreen(outlet, onCreated) {
   const message = el('div', { class: 'form-error', role: 'alert', tabindex: -1, hidden: true });
-  const pinInput = pinField('new-pin', 'PIN');
-  const confirmInput = pinField('confirm-pin', 'Confirm PIN');
-  const submit = el('button', { type: 'submit', class: 'btn btn-primary', text: 'Create PIN' });
+  const pinInput = pinField('new-pin', t('lock.choosePin'));
+  const confirmInput = pinField('confirm-pin', t('lock.confirmPin'));
+  const submit = el('button', { type: 'submit', class: 'btn btn-primary', text: t('lock.create') });
 
   const show = (text) => {
     message.textContent = text;
@@ -113,33 +114,33 @@ export function renderSetupScreen(outlet, onCreated) {
           return;
         }
         if (pin !== confirmInput.value.trim()) {
-          show('The two PINs do not match.');
+          show(t('pin.mismatch'));
           return;
         }
 
         submit.disabled = true;
-        submit.textContent = 'Setting up encryption…';
+        submit.textContent = t('lock.setting');
         try {
           await createPin(pin);
           onCreated();
         } catch (error) {
-          show(error.message || 'Encryption could not be set up. Try again.');
+          show(error.message || t('lock.setupFail'));
           submit.disabled = false;
-          submit.textContent = 'Create PIN';
+          submit.textContent = t('lock.create');
         }
       },
     },
   },
-    fieldRow('new-pin', 'Choose a PIN', pinInput, `At least ${MIN_PIN_LENGTH} digits.`),
-    fieldRow('confirm-pin', 'Confirm PIN', confirmInput),
+    fieldRow('new-pin', t('lock.choosePin'), pinInput, t('pin.hint', { min: MIN_PIN_LENGTH })),
+    fieldRow('confirm-pin', t('lock.confirmPin'), confirmInput),
     message,
     submit,
   );
 
   outlet.replaceChildren(
     el('section', { class: 'lock-screen' },
-      el('h1', { text: 'Protect your documents' }),
-      el('p', { class: 'muted', text: 'Your documents and files are encrypted with this PIN. The PIN is never stored, and a forgotten PIN cannot be recovered. Keep it somewhere safe.' }),
+      el('h1', { text: t('lock.setupTitle') }),
+      el('p', { class: 'muted', text: t('lock.setupText') }),
       form,
     ),
   );
@@ -148,8 +149,8 @@ export function renderSetupScreen(outlet, onCreated) {
 
 export async function renderLockScreen(outlet, onUnlocked) {
   const message = el('div', { class: 'form-error', role: 'alert', tabindex: -1, hidden: true });
-  const pinInput = pinField('pin', 'PIN');
-  const submit = el('button', { type: 'submit', class: 'btn btn-primary', text: 'Unlock' });
+  const pinInput = pinField('pin', t('lock.pin'));
+  const submit = el('button', { type: 'submit', class: 'btn btn-primary', text: t('lock.unlock') });
   let timer = null;
 
   const show = (text) => {
@@ -172,7 +173,7 @@ export async function renderLockScreen(outlet, onUnlocked) {
         pinInput.focus();
         return;
       }
-      show(`Too many wrong attempts. Try again in ${seconds} second${seconds === 1 ? '' : 's'}.`);
+      show(t('lock.lockout', { n: seconds }));
     };
     tick();
     timer = setInterval(tick, 1000);
@@ -186,7 +187,7 @@ export async function renderLockScreen(outlet, onUnlocked) {
         message.hidden = true;
         const pin = pinInput.value.trim();
         if (!/^\d+$/.test(pin)) {
-          show('Enter your PIN using digits only.');
+          show(t('lock.digitsOnly'));
           return;
         }
 
@@ -201,22 +202,22 @@ export async function renderLockScreen(outlet, onUnlocked) {
         if (result.retryInMs > 0) {
           lockout(result.retryInMs);
         } else {
-          show('That PIN is not correct.');
+          show(t('lock.wrong'));
           submit.disabled = false;
         }
         pinInput.focus();
       },
     },
   },
-    fieldRow('pin', 'PIN', pinInput),
+    fieldRow('pin', t('lock.pin'), pinInput),
     message,
     submit,
   );
 
   outlet.replaceChildren(
     el('section', { class: 'lock-screen' },
-      el('h1', { text: 'LifeVault is locked' }),
-      el('p', { class: 'muted', text: 'Enter your PIN to see your documents.' }),
+      el('h1', { text: t('lock.screenTitle') }),
+      el('p', { class: 'muted', text: t('lock.screenText') }),
       form,
     ),
   );
@@ -266,4 +267,9 @@ export function startAutoLock() {
       window.dispatchEvent(new Event(LOCK_EVENT));
     }
   }, IDLE_POLL_MS);
+}
+
+// Exposed for the settings page, which shows the plural minute labels.
+export function minuteLabel(minutes) {
+  return tp('minute', minutes);
 }

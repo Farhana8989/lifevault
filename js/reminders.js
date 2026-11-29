@@ -3,6 +3,7 @@
 
 import { listDocuments, getSetting, setSetting, isUnlocked } from './db.js';
 import { getStatus, daysUntil, STATUS } from './status.js';
+import { t } from './i18n.js';
 
 export const NOTIFIED_KEY = 'notifiedLog';
 export const CHECK_INTERVAL_MS = 60 * 60 * 1000;
@@ -37,10 +38,10 @@ export function notificationsGranted() {
 }
 
 function notificationTitle(doc, daysLeft) {
-  if (daysLeft < 0) return `${doc.title} has expired`;
-  if (daysLeft === 0) return `${doc.title} expires today`;
-  if (daysLeft === 1) return `${doc.title} expires tomorrow`;
-  return `${doc.title} expires in ${daysLeft} days`;
+  if (daysLeft < 0) return t('notify.expired', { title: doc.title });
+  if (daysLeft === 0) return t('notify.today', { title: doc.title });
+  if (daysLeft === 1) return t('notify.tomorrow', { title: doc.title });
+  return t('notify.inDays.other', { title: doc.title, n: daysLeft });
 }
 
 // Shows one notification per document that has new due reminders, then records them,
@@ -59,7 +60,7 @@ export async function checkReminders(today = new Date()) {
   const stamp = Date.now();
   for (const { doc, daysLeft, offsets } of pending) {
     new Notification(notificationTitle(doc, daysLeft), {
-      body: 'Open LifeVault for details.',
+      body: t('notify.body'),
       tag: doc.id,
     });
     for (const d of offsets) updated[`${doc.id}:${d}`] = stamp;
@@ -73,12 +74,12 @@ export async function checkReminders(today = new Date()) {
 // Builds an iCalendar file with one event on the expiry date and one alarm per reminder day.
 // The event starts at 09:00 local time, so each alarm fires at 09:00 on its day.
 export function buildIcs(doc, now = new Date()) {
-  if (!doc.expiryDate) throw new Error('This document has no expiry date.');
+  if (!doc.expiryDate) throw new Error(t('detail.noReminders'));
 
   const day = doc.expiryDate.replace(/-/g, '');
   const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-  const summary = escapeText(`${doc.title} expires`);
-  const description = escapeText(`Renew or check ${doc.title} in LifeVault.`);
+  const summary = escapeText(t('ics.summary', { title: doc.title }));
+  const description = escapeText(t('ics.desc', { title: doc.title }));
 
   const lines = [
     'BEGIN:VCALENDAR',
@@ -95,10 +96,11 @@ export function buildIcs(doc, now = new Date()) {
   ];
 
   for (const d of [...doc.reminderDays].sort((a, b) => b - a)) {
+    const alarm = escapeText(t(d === 1 ? 'notify.inDays.one' : 'notify.inDays.other', { title: doc.title, n: d }));
     lines.push(
       'BEGIN:VALARM',
       'ACTION:DISPLAY',
-      `DESCRIPTION:${escapeText(`${doc.title} expires in ${d} day${d === 1 ? '' : 's'}`)}`,
+      `DESCRIPTION:${alarm}`,
       `TRIGGER:-P${d}D`,
       'END:VALARM',
     );

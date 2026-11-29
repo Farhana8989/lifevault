@@ -1,4 +1,4 @@
-// Settings: security, backup and restore, family, and reminders.
+// Settings: language, security, backup and restore, family, and reminders.
 
 import { el } from './dom.js';
 import {
@@ -6,12 +6,15 @@ import {
 } from '../db.js';
 import { checkReminders, notificationsSupported, notificationsGranted } from '../reminders.js';
 import {
-  LOCK_EVENT, LOCK_OPTIONS, DEFAULT_LOCK_MINUTES, MIN_PIN_LENGTH, pinProblem, changePin,
+  LOCK_EVENT, LOCK_OPTIONS, DEFAULT_LOCK_MINUTES, MIN_PIN_LENGTH, pinProblem, changePin, minuteLabel,
 } from '../lock.js';
 import {
-  createBackup, restoreBackup, backupPasswordProblem, backupFileName, downloadBlob,
+  createBackup, restoreBackup, backupPasswordProblem, backupFileName, downloadBlob, MIN_BACKUP_PASSWORD,
 } from '../backup.js';
 import { formatTimestamp } from './format.js';
+import { t, tp, getLanguage, setLanguage, applyStaticStrings } from '../i18n.js';
+
+export const LANGUAGE_EVENT = 'lifevault:language';
 
 export async function render(container) {
   const rerender = () => {
@@ -19,22 +22,53 @@ export async function render(container) {
     render(container);
   };
 
-  const [lockMinutes, lastBackupAt, documents, members] = await Promise.all([
+  const [lockMinutes, lastBackupAt, documents, members, language] = await Promise.all([
     getSetting('lockMinutes', DEFAULT_LOCK_MINUTES),
     getSetting('lastBackupAt', null),
     listDocuments(),
     listFamily(),
+    getSetting('language', getLanguage()),
   ]);
 
   container.append(
     el('section', { class: 'page' },
       el('div', { class: 'page-header' },
-        el('div', {}, el('h1', { text: 'Settings' })),
+        el('div', {}, el('h1', { text: t('settings.title') })),
       ),
+      languagePanel(language),
       securityPanel(lockMinutes),
       backupPanel(lastBackupAt, rerender),
       familyPanel(documents, members, rerender),
       reminderPanel(),
+    ),
+  );
+}
+
+// --- Language --------------------------------------------------------------
+
+function languagePanel(current) {
+  const select = el('select', {
+    id: 'language',
+    on: {
+      change: async (event) => {
+        const lang = event.target.value;
+        await setSetting('language', lang);
+        setLanguage(lang);
+        applyStaticStrings();
+        window.dispatchEvent(new Event(LANGUAGE_EVENT));
+      },
+    },
+  },
+    el('option', { value: 'en', text: t('settings.lang.en'), selected: current === 'en' ? true : null }),
+    el('option', { value: 'bn', text: t('settings.lang.bn'), selected: current === 'bn' ? true : null }),
+  );
+
+  return el('section', { class: 'panel' },
+    el('h2', { text: t('settings.lang.title') }),
+    el('p', { class: 'muted', text: t('settings.lang.text') }),
+    el('div', { class: 'field settings-row' },
+      el('label', { for: 'language', text: t('settings.lang.select') }),
+      select,
     ),
   );
 }
@@ -47,25 +81,25 @@ function securityPanel(lockMinutes) {
     on: { change: (event) => setSetting('lockMinutes', Number(event.target.value)) },
   }, LOCK_OPTIONS.map((minutes) => el('option', {
     value: String(minutes),
-    text: `${minutes} minute${minutes === 1 ? '' : 's'}`,
+    text: minuteLabel(minutes),
     selected: minutes === lockMinutes ? true : null,
   })));
 
   return el('section', { class: 'panel' },
-    el('h2', { text: 'Security' }),
-    el('p', { class: 'muted', text: 'Documents are encrypted with your PIN. They lock when the app is idle, and you can lock them now.' }),
+    el('h2', { text: t('settings.security.title') }),
+    el('p', { class: 'muted', text: t('settings.security.text') }),
     el('div', { class: 'field settings-row' },
-      el('label', { for: 'lock-minutes', text: 'Lock after' }),
+      el('label', { for: 'lock-minutes', text: t('settings.lockAfter') }),
       select,
     ),
     el('div', { class: 'btn-row' },
       el('button', {
-        type: 'button', class: 'btn btn-secondary', text: 'Lock now',
+        type: 'button', class: 'btn btn-secondary', text: t('settings.lockNow'),
         on: { click: () => window.dispatchEvent(new Event(LOCK_EVENT)) },
       }),
     ),
     changePinForm(),
-    el('p', { class: 'field-hint', text: 'A forgotten PIN cannot be recovered. If you forget it, clear this site’s data in your browser, set a new PIN, then restore your latest backup.' }),
+    el('p', { class: 'field-hint', text: t('settings.forgot') }),
   );
 }
 
@@ -74,7 +108,7 @@ function changePinForm() {
   const next = el('input', { id: 'new-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', class: 'pin-input', required: true });
   const confirm = el('input', { id: 'confirm-new-pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', class: 'pin-input', required: true });
   const message = statusLine();
-  const submit = el('button', { type: 'submit', class: 'btn btn-secondary', text: 'Change PIN' });
+  const submit = el('button', { type: 'submit', class: 'btn btn-secondary', text: t('settings.changePin') });
 
   const form = el('form', {
     class: 'stack', novalidate: true,
@@ -85,32 +119,32 @@ function changePinForm() {
         const b = next.value.trim();
         const problem = pinProblem(b);
         if (problem) return message.fail(problem);
-        if (b !== confirm.value.trim()) return message.fail('The new PINs do not match.');
-        if (a === b) return message.fail('Choose a PIN different from the current one.');
+        if (b !== confirm.value.trim()) return message.fail(t('settings.pinMismatch'));
+        if (a === b) return message.fail(t('settings.pinSame'));
 
         submit.disabled = true;
         try {
           const changed = await changePin(a, b);
-          if (!changed) return message.fail('The current PIN is not correct.');
+          if (!changed) return message.fail(t('settings.pinWrong'));
           current.value = next.value = confirm.value = '';
-          message.ok('PIN changed. Your documents are now encrypted with the new PIN.');
+          message.ok(t('settings.pinDone'));
         } catch (error) {
-          message.fail(error.message || 'The PIN could not be changed. Try again.');
+          message.fail(error.message || t('settings.pinFail'));
         } finally {
           submit.disabled = false;
         }
       },
     },
   },
-    fieldRow('current-pin', 'Current PIN', current),
-    fieldRow('new-pin', 'New PIN', next, `At least ${MIN_PIN_LENGTH} digits.`),
-    fieldRow('confirm-new-pin', 'Confirm new PIN', confirm),
+    fieldRow('current-pin', t('settings.currentPin'), current),
+    fieldRow('new-pin', t('settings.newPin'), next, t('pin.hint', { min: MIN_PIN_LENGTH })),
+    fieldRow('confirm-new-pin', t('settings.confirmNewPin'), confirm),
     submit,
     message.node,
   );
 
   return el('details', { class: 'disclosure' },
-    el('summary', { text: 'Change PIN' }),
+    el('summary', { text: t('settings.changePin') }),
     form,
   );
 }
@@ -119,19 +153,19 @@ function changePinForm() {
 
 function backupPanel(lastBackupAt, rerender) {
   const lastLine = lastBackupAt
-    ? `Last backup: ${formatTimestamp(lastBackupAt)}.`
-    : 'No backup yet. Create one so you can restore your documents on a new device or after a forgotten PIN.';
+    ? t('settings.backup.last', { date: formatTimestamp(lastBackupAt) })
+    : t('settings.backup.none');
 
   return el('section', { class: 'panel' },
-    el('h2', { text: 'Backup and restore' }),
+    el('h2', { text: t('settings.backup.title') }),
     el('p', { class: lastBackupAt ? 'muted' : 'field-hint', text: lastLine }),
-    el('p', { class: 'muted', text: 'A backup is one encrypted file, protected by its own password. It holds your documents, files and family list.' }),
+    el('p', { class: 'muted', text: t('settings.backup.text') }),
     el('details', { class: 'disclosure' },
-      el('summary', { text: 'Create a backup' }),
+      el('summary', { text: t('settings.backup.createSummary') }),
       backupForm(),
     ),
     el('details', { class: 'disclosure' },
-      el('summary', { text: 'Restore from a backup or emergency pack' }),
+      el('summary', { text: t('settings.backup.restoreSummary') }),
       restoreForm(rerender),
     ),
   );
@@ -141,7 +175,7 @@ function backupForm() {
   const password = el('input', { id: 'backup-password', type: 'password', autocomplete: 'new-password', required: true });
   const confirm = el('input', { id: 'backup-password-confirm', type: 'password', autocomplete: 'new-password', required: true });
   const message = statusLine();
-  const submit = el('button', { type: 'submit', class: 'btn btn-primary', text: 'Create and download backup' });
+  const submit = el('button', { type: 'submit', class: 'btn btn-primary', text: t('settings.backup.create') });
 
   return el('form', {
     class: 'stack', novalidate: true,
@@ -152,23 +186,23 @@ function backupForm() {
         if (problem) return message.fail(problem);
 
         submit.disabled = true;
-        message.info('Encrypting your backup. This can take a few seconds.');
+        message.info(t('settings.backup.encrypting'));
         try {
           const blob = await createBackup(password.value);
           downloadBlob(blob, backupFileName('full'));
           await setSetting('lastBackupAt', Date.now());
           password.value = confirm.value = '';
-          message.ok('Backup downloaded. Keep the file and its password somewhere safe.');
+          message.ok(t('settings.backup.done'));
         } catch (error) {
-          message.fail(error.message || 'The backup could not be created.');
+          message.fail(error.message || t('settings.backup.fail'));
         } finally {
           submit.disabled = false;
         }
       },
     },
   },
-    fieldRow('backup-password', 'Backup password', password, `At least ${MIN_PIN_LENGTH} characters. This is not your PIN, and it cannot be recovered.`),
-    fieldRow('backup-password-confirm', 'Confirm backup password', confirm),
+    fieldRow('backup-password', t('settings.backup.pw'), password, t('settings.backup.pwHint', { min: MIN_BACKUP_PASSWORD })),
+    fieldRow('backup-password-confirm', t('settings.backup.pwConfirm'), confirm),
     submit,
     message.node,
   );
@@ -179,37 +213,36 @@ function restoreForm(rerender) {
   const password = el('input', { id: 'restore-password', type: 'password', autocomplete: 'off', required: true });
   const replace = el('input', { id: 'restore-replace', type: 'checkbox' });
   const message = statusLine();
-  const submit = el('button', { type: 'submit', class: 'btn btn-primary', text: 'Restore' });
+  const submit = el('button', { type: 'submit', class: 'btn btn-primary', text: t('settings.restore.submit') });
 
   return el('form', {
     class: 'stack', novalidate: true,
     on: {
       submit: async (event) => {
         event.preventDefault();
-        if (!file.files?.[0]) return message.fail('Choose a backup file first.');
-        if (!password.value) return message.fail('Enter the backup password.');
+        if (!file.files?.[0]) return message.fail(t('settings.restore.chooseFile'));
+        if (!password.value) return message.fail(t('settings.restore.needPw'));
 
         submit.disabled = true;
-        message.info('Decrypting and restoring. This can take a moment.');
+        message.info(t('settings.restore.busy'));
         try {
           const result = await restoreBackup(file.files[0], password.value, { allowReplace: replace.checked });
           message.ok(result.kind === 'emergency'
-            ? `Added ${result.documents} document${result.documents === 1 ? '' : 's'} from the emergency pack.`
-            : `Restored ${result.documents} document${result.documents === 1 ? '' : 's'} and ${result.files} file${result.files === 1 ? '' : 's'}.`);
+            ? t('settings.restore.pack', { docs: tp('doc', result.documents) })
+            : t('settings.restore.full', { docs: tp('doc', result.documents), files: tp('file', result.files) }));
           rerender();
         } catch (error) {
-          message.fail(error.message || 'The backup could not be restored.');
+          message.fail(error.message || t('settings.restore.fail'));
         } finally {
           submit.disabled = false;
         }
       },
     },
   },
-    fieldRow('restore-file', 'Backup file (.lvault)', file),
-    fieldRow('restore-password', 'Backup password', password),
-    el('label', { class: 'check' }, replace,
-      'This is a full backup. Replace everything on this device with it.'),
-    el('p', { class: 'field-hint', text: 'Emergency packs only add their documents. Full backups replace the current contents, so tick the box to confirm.' }),
+    fieldRow('restore-file', t('settings.restore.file'), file),
+    fieldRow('restore-password', t('settings.restore.pw'), password),
+    el('label', { class: 'check' }, replace, t('settings.restore.replace')),
+    el('p', { class: 'field-hint', text: t('settings.restore.hint') }),
     submit,
     message.node,
   );
@@ -220,14 +253,14 @@ function restoreForm(rerender) {
 function familyPanel(documents, members, rerender) {
   const list = members.length
     ? el('ul', { class: 'member-list' }, members.map((member) => memberRow(member, documents, rerender)))
-    : el('p', { class: 'muted', text: 'No family members yet. Add someone who should be able to see certain documents in an emergency.' });
+    : el('p', { class: 'muted', text: t('settings.family.none') });
 
   return el('section', { class: 'panel' },
-    el('h2', { text: 'Family' }),
-    el('p', { class: 'muted', text: 'Choose which documents each person can receive, then create an emergency pack for them. The pack is encrypted with a password you share with them separately.' }),
+    el('h2', { text: t('settings.family.title') }),
+    el('p', { class: 'muted', text: t('settings.family.text') }),
     list,
     el('details', { class: 'disclosure' },
-      el('summary', { text: 'Add a family member' }),
+      el('summary', { text: t('settings.family.add') }),
       addMemberForm(documents, rerender),
     ),
   );
@@ -239,7 +272,7 @@ function memberRow(member, documents, rerender) {
 
   const packArea = el('div', {});
   const packToggle = el('button', {
-    type: 'button', class: 'link-btn', text: 'Emergency pack',
+    type: 'button', class: 'link-btn', text: t('settings.family.emergency'),
     on: {
       click: () => {
         packArea.hidden = !packArea.hidden;
@@ -251,17 +284,17 @@ function memberRow(member, documents, rerender) {
 
   const removeSlot = el('span', { class: 'row-inline' });
   const showRemove = () => {
-    const remove = el('button', { type: 'button', class: 'link-btn', text: 'Remove' });
+    const remove = el('button', { type: 'button', class: 'link-btn', text: t('settings.family.remove') });
     remove.addEventListener('click', showConfirm);
     removeSlot.replaceChildren(remove);
   };
   const showConfirm = () => {
-    const confirmButton = el('button', { type: 'button', class: 'link-btn link-danger', text: 'Remove this person' });
+    const confirmButton = el('button', { type: 'button', class: 'link-btn link-danger', text: t('settings.family.removeConfirm') });
     confirmButton.addEventListener('click', async () => {
       await deleteFamilyMember(member.id);
       rerender();
     });
-    const cancel = el('button', { type: 'button', class: 'link-btn', text: 'Cancel', on: { click: showRemove } });
+    const cancel = el('button', { type: 'button', class: 'link-btn', text: t('detail.cancel'), on: { click: showRemove } });
     removeSlot.replaceChildren(confirmButton, cancel);
   };
   showRemove();
@@ -272,8 +305,8 @@ function memberRow(member, documents, rerender) {
         el('span', { class: 'file-name', text: member.name }),
         meta ? el('span', { class: 'doc-meta', text: meta }) : null,
         el('span', { class: 'doc-meta', text: shared.length
-          ? `Can receive: ${shared.map((doc) => doc.title).join(', ')}`
-          : 'No documents shared yet' }),
+          ? t('settings.family.canReceive', { list: shared.map((doc) => doc.title).join(t('list.sep')) })
+          : t('settings.family.noneShared') }),
       ),
       el('div', { class: 'file-actions' }, packToggle, removeSlot),
     ),
@@ -285,34 +318,34 @@ function emergencyPackForm(member) {
   const password = el('input', { id: `pack-password-${member.id}`, type: 'password', autocomplete: 'new-password', required: true });
   const confirm = el('input', { id: `pack-confirm-${member.id}`, type: 'password', autocomplete: 'new-password', required: true });
   const message = statusLine();
-  const submit = el('button', { type: 'submit', class: 'btn btn-primary', text: 'Create emergency pack' });
+  const submit = el('button', { type: 'submit', class: 'btn btn-primary', text: t('settings.family.createPack') });
 
   return el('form', {
     class: 'stack', novalidate: true,
     on: {
       submit: async (event) => {
         event.preventDefault();
-        if (member.sharedDocIds.length === 0) return message.fail('Choose documents for this person first.');
+        if (member.sharedDocIds.length === 0) return message.fail(t('settings.family.chooseFirst'));
         const problem = backupPasswordProblem(password.value, confirm.value);
         if (problem) return message.fail(problem);
 
         submit.disabled = true;
-        message.info('Encrypting the pack.');
+        message.info(t('settings.family.encrypting'));
         try {
           const blob = await createBackup(password.value, { docIds: member.sharedDocIds });
           downloadBlob(blob, backupFileName('emergency'));
           password.value = confirm.value = '';
-          message.ok(`Pack downloaded for ${member.name}. Send the password separately.`);
+          message.ok(t('settings.family.packDone', { name: member.name }));
         } catch (error) {
-          message.fail(error.message || 'The pack could not be created.');
+          message.fail(error.message || t('settings.family.packFail'));
         } finally {
           submit.disabled = false;
         }
       },
     },
   },
-    fieldRow(password.id, `Password for ${member.name}`, password, 'Send this password to them separately from the file.'),
-    fieldRow(confirm.id, 'Confirm password', confirm),
+    fieldRow(password.id, t('settings.family.packPw', { name: member.name }), password, t('settings.family.packHint')),
+    fieldRow(confirm.id, t('settings.family.packConfirm'), confirm),
     submit,
     message.node,
   );
@@ -328,7 +361,7 @@ function addMemberForm(documents, rerender) {
     label: doc.title,
   }));
   const message = statusLine();
-  const submit = el('button', { type: 'submit', class: 'btn btn-primary', text: 'Save family member' });
+  const submit = el('button', { type: 'submit', class: 'btn btn-primary', text: t('family.save') });
 
   return el('form', {
     class: 'stack', novalidate: true,
@@ -351,14 +384,14 @@ function addMemberForm(documents, rerender) {
       },
     },
   },
-    fieldRow('family-name', 'Name', name),
-    fieldRow('family-relation', 'Relation', relation, 'For example, spouse or brother.'),
-    fieldRow('family-phone', 'Phone (optional)', phone),
+    fieldRow('family-name', t('family.name'), name),
+    fieldRow('family-relation', t('family.relation'), relation, t('family.relationHint')),
+    fieldRow('family-phone', t('family.phone'), phone),
     el('fieldset', { class: 'field' },
-      el('legend', { text: 'Documents they can receive' }),
+      el('legend', { text: t('family.docsCan') }),
       documents.length
         ? el('div', { class: 'check-stack' }, boxes.map((b) => el('label', { class: 'check' }, b.input, b.label)))
-        : el('p', { class: 'muted', text: 'Add a document first.' }),
+        : el('p', { class: 'muted', text: t('family.addDocFirst') }),
     ),
     submit,
     message.node,
@@ -375,21 +408,21 @@ function reminderPanel() {
     action.replaceChildren();
 
     if (!notificationsSupported()) {
-      status.textContent = 'This browser does not support notifications. Reminders still appear on the dashboard and in calendar files.';
+      status.textContent = t('settings.reminders.unsupported');
       return;
     }
 
     const permission = Notification.permission;
     if (notificationsGranted()) {
-      status.textContent = 'Notifications are on. You get one notification each time a document enters its reminder window.';
+      status.textContent = t('settings.reminders.on');
     } else if (permission === 'denied') {
-      status.textContent = 'Notifications are blocked for this site. Allow them in your browser settings. Reminders still appear on the dashboard.';
+      status.textContent = t('settings.reminders.blocked');
     } else {
-      status.textContent = 'Notifications are off. Turn them on to get a reminder even when LifeVault is not open.';
+      status.textContent = t('settings.reminders.off');
       action.append(el('button', {
         type: 'button',
         class: 'btn btn-primary',
-        text: 'Turn on notifications',
+        text: t('settings.reminders.enable'),
         on: {
           click: async () => {
             // Browsers only show the permission prompt in response to this click.
@@ -404,7 +437,7 @@ function reminderPanel() {
 
   update();
   return el('section', { class: 'panel' },
-    el('h2', { text: 'Reminders' }),
+    el('h2', { text: t('settings.reminders.title') }),
     status,
     action,
   );

@@ -1,8 +1,9 @@
 // Add and edit form. Saves through db.js and returns to the document's detail view.
 
 import { getDocument, saveDocument, DEFAULT_REMINDERS, CATEGORY_KEYS } from '../db.js';
-import { CATEGORY_LABELS, REMINDER_OPTIONS } from './format.js';
+import { categoryLabel, REMINDER_OPTIONS } from './format.js';
 import { el, renderNotFound } from './dom.js';
+import { t, tp } from '../i18n.js';
 
 const NOTES_MAX = 1000;
 
@@ -31,7 +32,7 @@ function buildForm(doc) {
 
   // Category
   const categorySelect = el('select', { id: 'category', required: true },
-    CATEGORY_KEYS.map((key) => el('option', { value: key, text: CATEGORY_LABELS[key] })));
+    CATEGORY_KEYS.map((key) => el('option', { value: key, text: categoryLabel(key) })));
   categorySelect.value = startCategory;
 
   // Identity details
@@ -71,7 +72,7 @@ function buildForm(doc) {
   notesInput.addEventListener('input', () => { notesCount.textContent = countText(notesInput.value); });
 
   const errorBox = el('div', { class: 'form-error', role: 'alert', tabindex: -1, hidden: true });
-  const submitButton = el('button', { type: 'submit', class: 'btn btn-primary', text: editing ? 'Save changes' : 'Save document' });
+  const submitButton = el('button', { type: 'submit', class: 'btn btn-primary', text: editing ? t('form.saveChanges') : t('form.save') });
 
   const showError = (message) => {
     errorBox.textContent = message;
@@ -88,7 +89,7 @@ function buildForm(doc) {
 
         if (!titleInput.value.trim()) {
           titleInput.setAttribute('aria-invalid', 'true');
-          showError('Enter a title for this document.');
+          showError(t('form.errTitle'));
           titleInput.focus();
           return;
         }
@@ -109,44 +110,44 @@ function buildForm(doc) {
           });
           location.hash = `#/doc/${encodeURIComponent(saved.id)}`;
         } catch (error) {
-          showError(error.message);
+          showError(error.message || t('form.saveFail'));
           submitButton.disabled = false;
         }
       },
     },
   },
     el('div', { class: 'form-grid' },
-      field('title', 'Title', titleInput, { class: 'span-2' }),
-      field('category', 'Category', categorySelect),
-      field('number', 'Document number', numberInput, { optional: true, hint: 'Stored on this device. Shown masked by default.' }),
-      field('issuer', 'Issuer', issuerInput, { optional: true, class: 'span-2' }),
-      field('issue-date', 'Issue date', issueInput, { optional: true }),
+      field('title', t('form.title'), titleInput, { class: 'span-2' }),
+      field('category', t('form.category'), categorySelect),
+      field('number', t('form.number'), numberInput, { optional: true, hint: t('form.numberHint') }),
+      field('issuer', t('form.issuer'), issuerInput, { optional: true, class: 'span-2' }),
+      field('issue-date', t('form.issueDate'), issueInput, { optional: true }),
       el('div', { class: 'field' },
-        el('label', { for: 'expiry-date', text: 'Expiry date' }),
+        el('label', { for: 'expiry-date', text: t('form.expiryDate') }),
         expiryInput,
-        el('label', { class: 'check' }, noExpiryInput, 'This document does not expire'),
+        el('label', { class: 'check' }, noExpiryInput, t('form.noExpiry')),
       ),
     ),
     el('fieldset', { class: 'field' },
-      el('legend', { text: 'Remind me before expiry' }),
+      el('legend', { text: t('form.remind') }),
       el('div', { class: 'check-grid' },
         reminderInputs.map(({ days, input }) =>
-          el('label', { class: 'check' }, input, `${days} day${days === 1 ? '' : 's'}`))),
-      el('p', { class: 'field-hint', text: 'The defaults depend on the category. Reminders are not sent for documents that do not expire.' }),
+          el('label', { class: 'check' }, input, tp('form.beforeDays', days)))),
+      el('p', { class: 'field-hint', text: t('form.remindHint') }),
     ),
-    field('notes', 'Notes', notesInput, { optional: true, extra: notesCount }),
+    field('notes', t('form.notes'), notesInput, { optional: true, extra: notesCount }),
     errorBox,
     el('div', { class: 'form-actions' },
-      el('a', { class: 'btn btn-secondary', href: editing ? `#/doc/${encodeURIComponent(doc.id)}` : '#/documents', text: 'Cancel' }),
+      el('a', { class: 'btn btn-secondary', href: editing ? `#/doc/${encodeURIComponent(doc.id)}` : '#/documents', text: t('form.cancel') }),
       submitButton,
     ),
   );
 
   return el('section', { class: 'page' },
     el('div', {},
-      el('a', { class: 'back-link', href: editing ? `#/doc/${encodeURIComponent(doc.id)}` : '#/documents', text: editing ? 'Back to document' : 'Back to documents' }),
-      el('h1', { text: editing ? 'Edit document' : 'Add document' }),
-      el('p', { class: 'meta', text: 'Fields marked optional can be left blank.' }),
+      el('a', { class: 'back-link', href: editing ? `#/doc/${encodeURIComponent(doc.id)}` : '#/documents', text: editing ? t('form.backEdit') : t('form.backAdd') }),
+      el('h1', { text: editing ? t('form.editTitle') : t('form.addTitle') }),
+      el('p', { class: 'meta', text: t('form.optionalNote') }),
     ),
     form,
   );
@@ -156,7 +157,7 @@ function field(id, labelText, control, { optional = false, hint, extra, class: c
   return el('div', { class: ['field', className].filter(Boolean).join(' ') },
     el('label', { for: id },
       labelText,
-      optional ? el('span', { class: 'field-optional', text: ' (optional)' }) : null,
+      optional ? el('span', { class: 'field-optional', text: ` ${t('form.optional')}` }) : null,
     ),
     control,
     hint ? el('p', { class: 'field-hint', text: hint }) : null,
@@ -165,5 +166,5 @@ function field(id, labelText, control, { optional = false, hint, extra, class: c
 }
 
 function countText(value) {
-  return `${value.length} of ${NOTES_MAX}`;
+  return t('form.notesCount', { n: value.length, max: NOTES_MAX });
 }

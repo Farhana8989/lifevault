@@ -6,6 +6,7 @@
 
 import Dexie from 'https://cdn.jsdelivr.net/npm/dexie@4.4.7/dist/dexie.mjs';
 import { sealBytes, openBytes, sealJson, openJson } from './crypto.js';
+import { t } from './i18n.js';
 
 const db = new Dexie('lifevault');
 
@@ -46,7 +47,7 @@ export function isUnlocked() {
 }
 
 function requireUnlocked() {
-  if (!sessionKey) throw new Error('LifeVault is locked.');
+  if (!sessionKey) throw new Error(t('err.locked'));
 }
 
 export function openDatabase() {
@@ -196,7 +197,7 @@ export async function saveFamilyMember(input) {
     sharedDocIds: input.sharedDocIds ?? [],
   };
   if (!member.name || member.name.length > 80) {
-    throw new Error('Name is required and must be 80 characters or fewer.');
+    throw new Error(t('err.familyName'));
   }
 
   const sealed = await sealFamilyRecord(sessionKey, member);
@@ -234,7 +235,7 @@ export async function seedSamplesIfNeeded() {
 export async function addFile({ docId, name, mimeType, blob }) {
   requireUnlocked();
   const doc = documents.get(docId);
-  if (!doc) throw new Error('This document no longer exists.');
+  if (!doc) throw new Error(t('err.docGone'));
 
   const file = { id: crypto.randomUUID(), docId, name, mimeType, size: blob.size, createdAt: Date.now(), blob };
   const sealedFile = await sealFileRecord(sessionKey, file);
@@ -400,21 +401,21 @@ async function openFileRow(key, row) {
 
 function validate(doc) {
   if (!doc.title || doc.title.length > 80) {
-    throw new Error('Title is required and must be 80 characters or fewer.');
+    throw new Error(t('err.titleRequired'));
   }
   if (!CATEGORY_KEYS.includes(doc.category)) {
-    throw new Error('Choose a valid category.');
+    throw new Error(t('err.category'));
   }
   if (doc.notes.length > 1000) {
-    throw new Error('Notes must be 1000 characters or fewer.');
+    throw new Error(t('err.notes'));
   }
   for (const field of ['issueDate', 'expiryDate']) {
     if (doc[field] !== null && !DATE_PATTERN.test(doc[field])) {
-      throw new Error(`${field} must be a YYYY-MM-DD date.`);
+      throw new Error(t('err.dateFormat'));
     }
   }
   if (doc.issueDate && doc.expiryDate && doc.expiryDate <= doc.issueDate) {
-    throw new Error('Expiry date must be after the issue date.');
+    throw new Error(t('err.expiryAfterIssue'));
   }
 }
 

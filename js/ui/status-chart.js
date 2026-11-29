@@ -1,8 +1,9 @@
 // Doughnut chart of document statuses. Loaded on demand, so the dashboard still works if the CDN is unreachable.
 
 const CHART_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.js';
+import { t } from '../i18n.js';
+
 const KEYS = ['expired', 'due', 'valid', 'none'];
-const LABELS = { expired: 'Expired', due: 'Due soon', valid: 'Valid', none: 'No expiry' };
 
 let loading = null;
 
@@ -47,7 +48,7 @@ export async function createStatusChart(canvas, counts) {
   const chart = new Chart(canvas, {
     type: 'doughnut',
     data: {
-      labels: KEYS.map((key) => LABELS[key]),
+      labels: KEYS.map((key) => t(`status.${key}`)),
       datasets: [{
         data: KEYS.map((key) => counts[key]),
         backgroundColor: palette(),

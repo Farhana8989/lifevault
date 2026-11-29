@@ -1,6 +1,7 @@
 // Scanned copies: validate, shrink photos, and store them on the document. Files stay on this device.
 
 import { addFile } from './db.js';
+import { t } from './i18n.js';
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_EDGE = 1600;
@@ -11,7 +12,7 @@ export const ACCEPT = 'image/*,application/pdf';
 // Attaches a photo or PDF to a document. Photos are resized and saved as JPEG; PDFs are stored unchanged.
 export async function attachFile(docId, file) {
   if (file.size > MAX_FILE_BYTES) {
-    throw new Error(`${file.name} is larger than 10 MB. Choose a smaller file.`);
+    throw new Error(t('file.tooLarge', { name: file.name }));
   }
 
   if (file.type === 'application/pdf') {
@@ -23,7 +24,7 @@ export async function attachFile(docId, file) {
     return addFile({ docId, name: jpegName(file.name), mimeType: 'image/jpeg', blob });
   }
 
-  throw new Error('Choose a photo (JPEG, PNG or WebP) or a PDF.');
+  throw new Error(t('file.type'));
 }
 
 // Scales the longest edge down to MAX_EDGE and re-encodes as JPEG. Transparent areas become white.
@@ -32,7 +33,7 @@ async function shrinkImage(file) {
   try {
     bitmap = await createImageBitmap(file);
   } catch {
-    throw new Error(`${file.name} could not be read. Try a JPEG or PNG photo.`);
+    throw new Error(t('file.unreadable', { name: file.name }));
   }
 
   const scale = Math.min(1, MAX_EDGE / Math.max(bitmap.width, bitmap.height));
@@ -48,7 +49,7 @@ async function shrinkImage(file) {
 
   return new Promise((resolve, reject) => {
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('The photo could not be processed.'))),
+      (blob) => (blob ? resolve(blob) : reject(new Error(t('file.processFail')))),
       'image/jpeg',
       JPEG_QUALITY,
     );

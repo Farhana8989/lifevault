@@ -161,7 +161,7 @@ On app open, and every 60 minutes while it's open:
 
 ## 9. Backup format (Phase 8)
 
-`lifevault-backup-YYYY-MM-DD.lvault`: a JSON file `{ app: "lifevault", version: 1, createdAt, salt, iv, data }`, where `data` is the AES-GCM encryption of `{ documents, files (base64), family, settings }`. It's encrypted with a backup password that the user enters at export time. The emergency pack uses the same format, restricted to the selected documents.
+`lifevault-backup-YYYY-MM-DD.lvault`: a JSON file `{ app: "lifevault", version: 1, createdAt, salt, iv, data }`, where `data` is the AES-GCM encryption of `{ documents, files (base64), family, settings }`. It's encrypted with a backup password that the user enters at export time. The password must be at least 12 characters (raised from 8 in Phase 9): the file can be attacked offline, so it needs more strength than the PIN. The emergency pack uses the same format, restricted to the selected documents.
 
 ## 10. Pages and navigation
 

@@ -1,29 +1,23 @@
-// Display helpers shared by the views: category labels, reminder options, dates and masking.
+// Display helpers shared by the views: category names, reminder options, dates, numbers and masking.
 
 import { parseIsoDate } from '../status.js';
-
-export const CATEGORY_LABELS = {
-  nid: 'National ID',
-  passport: 'Passport',
-  licence: 'Driving licence',
-  vehicle: 'Vehicle papers',
-  insurance: 'Insurance',
-  bill: 'Bill or subscription',
-  certificate: 'Certificate',
-  other: 'Other',
-};
+import { t, tp, locale } from '../i18n.js';
 
 // Every reminder offset the defaults in PLAN.md section 5 use, in days before expiry.
 export const REMINDER_OPTIONS = [1, 3, 7, 30, 60, 90, 180];
 
+export function categoryLabel(key) {
+  return t(`cat.${key}`);
+}
+
 export function formatDate(isoDate) {
   if (!isoDate) return '';
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
     .format(parseIsoDate(isoDate));
 }
 
 export function formatTimestamp(ms) {
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
     .format(new Date(ms));
 }
 
@@ -33,7 +27,8 @@ export function maskNumber(value) {
   return value.slice(0, 2) + '•'.repeat(value.length - 4) + value.slice(-2);
 }
 
+// "180 days, 90 days, 30 days" in the current language, longest first.
 export function reminderSummary(days) {
   const sorted = [...days].sort((a, b) => b - a);
-  return sorted.map((d) => `${d} day${d === 1 ? '' : 's'}`).join(', ');
+  return sorted.map((d) => tp('day', d)).join(t('list.sep'));
 }

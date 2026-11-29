@@ -1,4 +1,6 @@
-// Expiry status and countdown rules (PLAN.md section 6). Pure functions, no DOM or storage access.
+// Expiry status and countdown rules (PLAN.md section 6). Pure functions, apart from the language lookup for labels.
+
+import { t, tp } from './i18n.js';
 
 export const STATUS = {
   EXPIRED: 'expired',
@@ -7,19 +9,16 @@ export const STATUS = {
   NONE: 'none',
 };
 
-export const STATUS_LABELS = {
-  expired: 'Expired',
-  due: 'Due soon',
-  valid: 'Valid',
-  none: 'No expiry',
-};
-
 const DAY_MS = 86400000;
 
 // Parses YYYY-MM-DD as a local date. new Date('2027-03-15') would read it as UTC.
 export function parseIsoDate(value) {
   const [year, month, day] = value.split('-').map(Number);
   return new Date(year, month - 1, day);
+}
+
+export function statusLabel(key) {
+  return t(`status.${key}`);
 }
 
 function startOfDay(date) {
@@ -46,14 +45,14 @@ export function getStatus(doc, today = new Date()) {
 }
 
 export function countdownText({ key, daysLeft }) {
-  if (key === STATUS.NONE) return 'Does not expire';
+  if (key === STATUS.NONE) return t('countdown.none');
   if (daysLeft < 0) {
     const ago = -daysLeft;
-    return ago === 1 ? 'Expired yesterday' : `Expired ${ago} days ago`;
+    return ago === 1 ? t('countdown.expiredYesterday') : t('countdown.expiredDays', { n: ago });
   }
-  if (daysLeft === 0) return 'Expires today';
-  if (daysLeft === 1) return 'Expires tomorrow';
-  return `${daysLeft} days left`;
+  if (daysLeft === 0) return t('countdown.today');
+  if (daysLeft === 1) return t('countdown.tomorrow');
+  return t('countdown.daysLeft', { n: daysLeft });
 }
 
 // Soonest expiry first, so expired documents lead. Documents that never expire go last.
@@ -70,3 +69,6 @@ export function countByStatus(docs, today = new Date()) {
   for (const doc of docs) counts[getStatus(doc, today).key] += 1;
   return counts;
 }
+
+// Re-exported so views can pluralise without importing i18n directly.
+export { tp };

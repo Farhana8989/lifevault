@@ -1,15 +1,12 @@
 // Document list: search, category filter, sort, and one row per document.
 
 import { listDocuments, CATEGORY_KEYS } from '../db.js';
-import { getStatus, countdownText, sortByExpiry, STATUS_LABELS } from '../status.js';
-import { CATEGORY_LABELS, formatDate } from './format.js';
+import { getStatus, countdownText, sortByExpiry, statusLabel } from '../status.js';
+import { categoryLabel, formatDate } from './format.js';
 import { el, emptyState } from './dom.js';
+import { t } from '../i18n.js';
 
-const SORT_OPTIONS = [
-  ['expiry', 'Expiry date, soonest first'],
-  ['title', 'Title, A to Z'],
-  ['updated', 'Recently updated'],
-];
+const SORT_KEYS = ['expiry', 'title', 'updated'];
 
 export async function render(container) {
   const hashAtStart = location.hash;
@@ -22,11 +19,11 @@ export async function render(container) {
 function buildPage(docs, today) {
   const header = el('div', { class: 'page-header' },
     el('div', {},
-      el('h1', { text: 'Documents' }),
-      el('p', { class: 'meta', text: docs.length ? `${docs.length} stored on this device` : 'Nothing stored yet' }),
+      el('h1', { text: t('docs.title') }),
+      el('p', { class: 'meta', text: docs.length ? t('docs.stored', { n: docs.length }) : t('docs.none') }),
     ),
     el('div', { class: 'btn-row' },
-      el('a', { class: 'btn btn-primary', href: '#/add', text: 'Add document' }),
+      el('a', { class: 'btn btn-primary', href: '#/add', text: t('docs.add') }),
     ),
   );
 
@@ -34,9 +31,9 @@ function buildPage(docs, today) {
     return el('section', { class: 'page' },
       header,
       emptyState({
-        title: 'No documents yet',
-        text: 'Add a passport, national ID, driving licence, insurance policy or bill to start tracking expiry dates.',
-        action: el('a', { class: 'btn btn-primary', href: '#/add', text: 'Add your first document' }),
+        title: t('docs.emptyTitle'),
+        text: t('docs.emptyText'),
+        action: el('a', { class: 'btn btn-primary', href: '#/add', text: t('docs.emptyAction') }),
       }),
     );
   }
@@ -44,17 +41,17 @@ function buildPage(docs, today) {
   const state = { query: '', category: '', sort: 'expiry' };
   const list = el('ul', { class: 'doc-list' });
   const resultCount = el('p', { class: 'muted small', 'aria-live': 'polite' });
-  const noMatch = el('p', { class: 'muted', hidden: true, text: 'No documents match these filters.' });
+  const noMatch = el('p', { class: 'muted', hidden: true, text: t('docs.noMatch') });
 
   const update = () => {
     const shown = applyFilters(docs, state, today);
     list.replaceChildren(...shown.map((doc) => docRow(doc, today)));
-    resultCount.textContent = `${shown.length} of ${docs.length} documents`;
+    resultCount.textContent = t('docs.shown', { shown: shown.length, total: docs.length });
     noMatch.hidden = shown.length > 0;
   };
 
   const search = el('input', {
-    id: 'search', type: 'search', autocomplete: 'off', placeholder: 'Title, issuer or category',
+    id: 'search', type: 'search', autocomplete: 'off', placeholder: t('docs.searchPlaceholder'),
     on: { input: (event) => { state.query = event.target.value; update(); } },
   });
 
@@ -62,21 +59,21 @@ function buildPage(docs, today) {
     id: 'category-filter',
     on: { change: (event) => { state.category = event.target.value; update(); } },
   },
-    el('option', { value: '', text: 'All categories' }),
-    CATEGORY_KEYS.map((key) => el('option', { value: key, text: CATEGORY_LABELS[key] })),
+    el('option', { value: '', text: t('docs.allCategories') }),
+    CATEGORY_KEYS.map((key) => el('option', { value: key, text: categoryLabel(key) })),
   );
 
   const sort = el('select', {
     id: 'sort',
     on: { change: (event) => { state.sort = event.target.value; update(); } },
   },
-    SORT_OPTIONS.map(([value, text]) => el('option', { value, text })),
+    SORT_KEYS.map((key) => el('option', { value: key, text: t(`docs.sort.${key}`) })),
   );
 
   const toolbar = el('div', { class: 'toolbar' },
-    field('search', 'Search', search),
-    field('category-filter', 'Category', category),
-    field('sort', 'Sort by', sort),
+    field('search', t('docs.search'), search),
+    field('category-filter', t('docs.category'), category),
+    field('sort', t('docs.sortBy'), sort),
   );
 
   update();
@@ -93,7 +90,7 @@ function buildPage(docs, today) {
 // Exported so the dashboard uses the same row.
 export function docRow(doc, today = new Date()) {
   const info = getStatus(doc, today);
-  const meta = [CATEGORY_LABELS[doc.category], doc.issuer].filter(Boolean).join(' · ');
+  const meta = [categoryLabel(doc.category), doc.issuer].filter(Boolean).join(' · ');
 
   return el('li', { class: 'doc-item' },
     el('a', { class: 'doc-row', href: `#/doc/${encodeURIComponent(doc.id)}` },
@@ -111,7 +108,7 @@ export function docRow(doc, today = new Date()) {
 }
 
 export function statusBadge(key) {
-  return el('span', { class: `badge badge-${key}`, text: STATUS_LABELS[key] });
+  return el('span', { class: `badge badge-${key}`, text: statusLabel(key) });
 }
 
 function applyFilters(docs, { query, category, sort }, today) {
@@ -120,7 +117,7 @@ function applyFilters(docs, { query, category, sort }, today) {
   let shown = docs.filter((doc) => {
     if (category && doc.category !== category) return false;
     if (!needle) return true;
-    return [doc.title, doc.issuer, CATEGORY_LABELS[doc.category]]
+    return [doc.title, doc.issuer, categoryLabel(doc.category)]
       .some((text) => (text ?? '').toLowerCase().includes(needle));
   });
 

@@ -6,17 +6,20 @@
 
 import { deriveKey, newSalt, sealBytes, openBytes, encodeText, decodeText } from './crypto.js';
 import { buildPayload, importPayload } from './db.js';
+import { t } from './i18n.js';
 
-export const MIN_BACKUP_PASSWORD = 8;
+// Raised from 8 in Phase 9. A backup file can be copied and attacked offline, so it needs a longer password than the PIN.
+export const MIN_BACKUP_PASSWORD = 12;
 
 const APP = 'lifevault';
 const VERSION = 1;
 
+// Returns a message if the password is not acceptable, or null if it is.
 export function backupPasswordProblem(password, confirm) {
   if (password.length < MIN_BACKUP_PASSWORD) {
-    return `Use at least ${MIN_BACKUP_PASSWORD} characters for the backup password.`;
+    return t('backup.pwShort', { min: MIN_BACKUP_PASSWORD });
   }
-  if (password !== confirm) return 'The two passwords do not match.';
+  if (password !== confirm) return t('backup.pwMismatch');
   return null;
 }
 
@@ -61,10 +64,10 @@ export async function readBackup(file, password) {
   try {
     envelope = JSON.parse(await file.text());
   } catch {
-    throw new Error('This file is not a LifeVault backup.');
+    throw new Error(t('backup.notBackup'));
   }
   if (envelope.app !== APP || envelope.version !== VERSION) {
-    throw new Error('This file is not a LifeVault backup.');
+    throw new Error(t('backup.notBackup'));
   }
 
   const key = await deriveKey(password, fromBase64(envelope.salt));
@@ -72,7 +75,7 @@ export async function readBackup(file, password) {
   try {
     plain = JSON.parse(decodeText(await openBytes(key, fromBase64(envelope.iv), fromBase64(envelope.data))));
   } catch {
-    throw new Error('The backup password is wrong, or the file is damaged.');
+    throw new Error(t('backup.wrongPw'));
   }
 
   return {
@@ -99,7 +102,7 @@ export async function readBackup(file, password) {
 export async function restoreBackup(file, password, { allowReplace = false } = {}) {
   const { kind, payload } = await readBackup(file, password);
   if (kind !== 'emergency' && !allowReplace) {
-    throw new Error('Tick the box to confirm that this full backup replaces everything on this device.');
+    throw new Error(t('backup.confirmReplace'));
   }
   await importPayload(payload, kind === 'emergency' ? 'merge' : 'replace');
   return { kind, documents: payload.documents.length, files: payload.files.length };

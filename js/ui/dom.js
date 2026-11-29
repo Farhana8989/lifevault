@@ -1,5 +1,7 @@
 // Small DOM helpers for building views without innerHTML, so stored text is never parsed as markup.
 
+import { t } from '../i18n.js';
+
 // el('button', { class: 'btn', text: 'Save', on: { click: handler } }, child, 'text')
 // Props: class, text (textContent), on (event map), any other key becomes an attribute.
 // false, null and undefined props are skipped; true becomes a bare attribute.
@@ -35,9 +37,9 @@ export function emptyState({ title, text, action = null }) {
 export function renderNotFound(container) {
   container.append(
     el('section', { class: 'card placeholder' },
-      el('h1', { text: 'Document not found' }),
-      el('p', { class: 'muted', text: 'It may have been deleted.' }),
-      el('a', { class: 'btn btn-secondary', href: '#/documents', text: 'Back to documents' }),
+      el('h1', { text: t('common.notFoundTitle') }),
+      el('p', { class: 'muted', text: t('common.notFoundText') }),
+      el('a', { class: 'btn btn-secondary', href: '#/documents', text: t('common.backDocs') }),
     ),
   );
 }
