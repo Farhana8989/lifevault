@@ -4,21 +4,22 @@
 /* ---------- Tokens: light (default) ---------- */
 :root {
   color-scheme: light;
-  --bg: #f4f6f5;
+  --bg: #f7f8fa;
   --surface: #ffffff;
-  --surface-2: #e9eeec;
-  --text: #17201d;
-  --muted: #55625d;
-  --border: #d4dcd9;
-  --border-strong: #aab8b3;
-  --accent: #0f766e;
+  --surface-2: #f1f3f6;
+  --text: #101828;
+  --muted: #5b6474;
+  --border: #e4e7ec;
+  --border-strong: #cfd4dc;
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
   --accent-text: #ffffff;
-  --focus: #2563eb;
-  --status-expired: #b91c1c;
-  --status-due: #b45309;
-  --status-valid: #15803d;
-  --status-none: #6b7280;
-  --radius: 8px;
+  --focus: #1d4ed8;
+  --status-expired: #b42318;
+  --status-due: #b54708;
+  --status-valid: #067647;
+  --status-none: #667085;
+  --radius: 6px;
   --nav-h: 64px;
   --sidebar-w: 220px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -33,20 +34,21 @@
 /* ---------- Tokens: dark ---------- */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0e1513;
-  --surface: #17211e;
-  --surface-2: #1f2c28;
-  --text: #e6eeeb;
-  --muted: #9fb0aa;
-  --border: #2c3b36;
-  --border-strong: #4a5d56;
-  --accent: #2dd4bf;
-  --accent-text: #0e1513;
-  --focus: #93c5fd;
-  --status-expired: #f87171;
-  --status-due: #fbbf24;
-  --status-valid: #4ade80;
-  --status-none: #9ca3af;
+  --bg: #0b1020;
+  --surface: #121829;
+  --surface-2: #1a2236;
+  --text: #f2f4f7;
+  --muted: #98a2b3;
+  --border: #1f2a3d;
+  --border-strong: #344054;
+  --accent: #5b8def;
+  --accent-hover: #7aa3f5;
+  --accent-text: #0b1020;
+  --focus: #7aa3f5;
+  --status-expired: #f97066;
+  --status-due: #fdb022;
+  --status-valid: #47cd89;
+  --status-none: #98a2b3;
 }
 
 /* ---------- Base ---------- */
@@ -66,7 +68,7 @@ body {
 h1 { font-size: 1.5rem; line-height: 1.2; margin: 0 0 8px; }
 p { margin: 0 0 12px; }
 .muted { color: var(--muted); }
-.brand { font-weight: 700; letter-spacing: 0.02em; color: var(--accent); }
+.brand { font-weight: 650; letter-spacing: -0.01em; color: var(--text); }
 
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
@@ -269,6 +271,7 @@ p { margin: 0 0 12px; }
 .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .btn-primary { background: var(--accent); color: var(--accent-text); }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
 .btn-secondary { background: transparent; color: var(--text); border-color: var(--border-strong); }
 .btn-danger { background: transparent; color: var(--status-expired); border-color: var(--status-expired); }
 
@@ -583,6 +586,56 @@ input:disabled { opacity: 0.5; }
 .legend-dot.status-due { background: var(--status-due); }
 .legend-dot.status-valid { background: var(--status-valid); }
 .legend-dot.status-none { background: var(--status-none); }
+
+/* ---------- Status summary: one stacked bar and a plain count table ---------- */
+.stack-bar {
+  display: flex;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-2);
+  gap: 2px;
+}
+
+.stack-seg { background: var(--status-none); min-width: 4px; }
+.stack-seg.status-expired { background: var(--status-expired); }
+.stack-seg.status-due { background: var(--status-due); }
+.stack-seg.status-valid { background: var(--status-valid); }
+.stack-seg.status-none { background: var(--status-none); }
+
+.counts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.counts th,
+.counts td {
+  padding: 10px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  font-weight: 400;
+}
+
+.counts th { color: var(--muted); font-size: 0.8125rem; font-weight: 500; }
+.counts td:last-child, .counts th:last-child { text-align: right; }
+.counts td:first-child { display: table-cell; }
+.counts .dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--status-none);
+  vertical-align: middle;
+}
+.counts .dot.status-expired { background: var(--status-expired); }
+.counts .dot.status-due { background: var(--status-due); }
+.counts .dot.status-valid { background: var(--status-valid); }
+.counts .dot.status-none { background: var(--status-none); }
+
+.status-summary { display: grid; gap: 16px; }
 
 /* ---------- Visually hidden (keeps file inputs focusable) ---------- */
 .sr-only {

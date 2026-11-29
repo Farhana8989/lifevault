@@ -34,7 +34,7 @@
 
 ## Tech stack
 
-HTML, CSS and vanilla JavaScript (ES modules, no build step) · IndexedDB via Dexie.js 4.4.7 · Web Crypto API · Service Worker and Web App Manifest · Chart.js 4.6.1 · GitHub Pages
+HTML, CSS and vanilla JavaScript (ES modules, no build step) · IndexedDB via Dexie.js 4.4.7 · Web Crypto API · Service Worker and Web App Manifest · GitHub Pages
 
 ## Run it locally
 

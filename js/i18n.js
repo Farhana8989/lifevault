@@ -54,7 +54,9 @@ const STRINGS = {
     'dash.next': 'Next to expire',
     'dash.allDocs': 'All documents',
     'dash.noExpiry': 'None of your documents have an expiry date.',
-    'dash.chart': 'Chart of document statuses',
+    'dash.chart': 'Status summary',
+    'dash.statusHeading': 'Status',
+    'dash.countHeading': 'Documents',
 
     'docs.title': 'Documents',
     'docs.stored': '{n} stored on this device',
@@ -322,7 +324,9 @@ const STRINGS = {
     'dash.next': 'শীঘ্রই মেয়াদ শেষ হবে এমন',
     'dash.allDocs': 'সব নথি',
     'dash.noExpiry': 'আপনার কোনো নথির মেয়াদ শেষের তারিখ নেই।',
-    'dash.chart': 'নথির অবস্থার চার্ট',
+    'dash.chart': 'নথির অবস্থার সারসংক্ষেপ',
+    'dash.statusHeading': 'অবস্থা',
+    'dash.countHeading': 'নথি',
 
     'docs.title': 'নথি',
     'docs.stored': 'এই ডিভাইসে {n}টি সংরক্ষিত',

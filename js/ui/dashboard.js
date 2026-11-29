@@ -1,4 +1,4 @@
-// Dashboard: reminder banner, one status block (chart and legend), and the documents that expire next.
+// Dashboard: reminder banner, status summary, and the documents that expire next.
 
 import { listDocuments } from '../db.js';
 import { getStatus, countByStatus, statusLabel } from '../status.js';
@@ -6,55 +6,17 @@ import { attentionItems } from '../reminders.js';
 import { formatTimestamp } from './format.js';
 import { el, emptyState } from './dom.js';
 import { docRow, statusBadge } from './documents.js';
-import { t, tp } from '../i18n.js';
+import { t, tp, formatNumber } from '../i18n.js';
 
 const NEXT_LIMIT = 5;
 const STATUS_ORDER = ['expired', 'due', 'valid', 'none'];
-
-// The chart and its theme listener belong to the current dashboard visit only.
-let activeChart = null;
-let themeListener = null;
 
 export async function render(container) {
   const hashAtStart = location.hash;
   const docs = await listDocuments();
   if (location.hash !== hashAtStart) return;
 
-  teardown();
-  const { node, canvas, counts } = buildDashboard(docs, new Date());
-  container.append(node);
-  if (canvas) mountChart(canvas, counts);
-}
-
-function teardown() {
-  if (activeChart) {
-    activeChart.destroy();
-    activeChart = null;
-  }
-  if (themeListener) {
-    window.removeEventListener('themechange', themeListener);
-    themeListener = null;
-  }
-}
-
-async function mountChart(canvas, counts) {
-  try {
-    const { createStatusChart } = await import('./status-chart.js');
-    const chart = await createStatusChart(canvas, counts);
-    if (!canvas.isConnected) { // The user left the dashboard while the library loaded.
-      chart.destroy();
-      return;
-    }
-
-    activeChart = chart;
-    themeListener = () => {
-      if (canvas.isConnected) activeChart?.refreshColors();
-    };
-    window.addEventListener('themechange', themeListener);
-  } catch (error) {
-    console.warn('The status chart could not load. The legend below still shows every status.', error);
-    canvas.closest('.chart-box')?.remove();
-  }
+  container.append(buildDashboard(docs, new Date()));
 }
 
 function buildDashboard(docs, today) {
@@ -66,43 +28,18 @@ function buildDashboard(docs, today) {
   );
 
   if (docs.length === 0) {
-    return {
-      node: el('section', { class: 'page' },
-        header,
-        emptyState({
-          title: t('dash.emptyTitle'),
-          text: t('dash.emptyText'),
-          action: el('a', { class: 'btn btn-primary', href: '#/add', text: t('dash.emptyAction') }),
-        }),
-      ),
-      canvas: null,
-      counts: null,
-    };
+    return el('section', { class: 'page' },
+      header,
+      emptyState({
+        title: t('dash.emptyTitle'),
+        text: t('dash.emptyText'),
+        action: el('a', { class: 'btn btn-primary', href: '#/add', text: t('dash.emptyAction') }),
+      }),
+    );
   }
 
   const counts = countByStatus(docs, today);
   const attention = attentionItems(docs, today);
-
-  const canvas = el('canvas', {
-    role: 'img',
-    'aria-label': t('dash.chart') + ': ' + STATUS_ORDER
-      .map((key) => t('dash.countPhrase', { n: counts[key], label: statusLabel(key).toLowerCase() }))
-      .join(', '),
-  });
-
-  const legend = el('ul', { class: 'legend' }, STATUS_ORDER.map((key) =>
-    el('li', {},
-      el('span', { class: 'legend-name' },
-        el('span', { class: `legend-dot status-${key}`, 'aria-hidden': 'true' }),
-        statusLabel(key),
-      ),
-      el('span', { class: 'legend-count', text: String(counts[key]) }),
-    )));
-
-  const statusBlock = el('section', { class: 'status-block' },
-    el('div', { class: 'chart-box' }, canvas),
-    legend,
-  );
 
   // Documents with an expiry date, soonest first. Expired documents lead.
   const dated = docs
@@ -116,10 +53,10 @@ function buildDashboard(docs, today) {
     ? el('ul', { class: 'doc-list' }, dated.map((doc) => docRow(doc, today, { compact: true })))
     : el('p', { class: 'muted', text: t('dash.noExpiry') });
 
-  const node = el('section', { class: 'page' },
+  return el('section', { class: 'page' },
     header,
     attention.length ? attentionBanner(attention) : null,
-    statusBlock,
+    statusSummary(counts, docs.length),
     el('section', { class: 'panel' },
       el('div', { class: 'section-head' },
         el('h2', { text: t('dash.next') }),
@@ -128,8 +65,34 @@ function buildDashboard(docs, today) {
       nextList,
     ),
   );
+}
 
-  return { node, canvas, counts };
+// A single stacked bar, then a plain table of counts. The table is the data; the bar is only a summary of it.
+function statusSummary(counts, total) {
+  const label = STATUS_ORDER
+    .map((key) => t('dash.countPhrase', { n: counts[key], label: statusLabel(key).toLowerCase() }))
+    .join(', ');
+
+  const bar = el('div', { class: 'stack-bar', role: 'img', 'aria-label': `${t('dash.chart')}: ${label}` },
+    STATUS_ORDER
+      .filter((key) => counts[key] > 0)
+      .map((key) => el('span', {
+        class: `stack-seg status-${key}`,
+        style: `width: ${(counts[key] / total) * 100}%`,
+      })));
+
+  const table = el('table', { class: 'counts' },
+    el('thead', {}, el('tr', {},
+      el('th', { scope: 'col', text: t('dash.statusHeading') }),
+      el('th', { scope: 'col', text: t('dash.countHeading') }),
+    )),
+    el('tbody', {}, STATUS_ORDER.map((key) => el('tr', {},
+      el('td', {}, el('span', { class: `dot status-${key}`, 'aria-hidden': 'true' }), statusLabel(key)),
+      el('td', { text: formatNumber(counts[key]) }),
+    ))),
+  );
+
+  return el('section', { class: 'panel status-summary' }, bar, table);
 }
 
 function attentionBanner(items) {

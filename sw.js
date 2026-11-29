@@ -2,7 +2,7 @@
 // Strategy: serve from cache at once, and refresh the cache in the background (stale-while-revalidate).
 // Bump CACHE when a file's contents change, so old caches are dropped on activation.
 
-const CACHE = 'lifevault-v10';
+const CACHE = 'lifevault-v11';
 
 const SHELL = [
   'index.html',
@@ -26,7 +26,6 @@ const SHELL = [
   'js/i18n.js',
   'js/install.js',
   'js/ui/format.js',
-  'js/ui/status-chart.js',
   'assets/icons/icon-192.png',
   'assets/icons/icon-512.png',
 ];
@@ -34,7 +33,6 @@ const SHELL = [
 // Pinned to the same versions as the page imports (PLAN.md section 2).
 const CDN = [
   'https://cdn.jsdelivr.net/npm/dexie@4.4.7/dist/dexie.mjs',
-  'https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.js',
 ];
 
 const INDEX_URL = new URL('index.html', self.registration.scope).href;
