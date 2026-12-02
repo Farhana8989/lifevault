@@ -2,7 +2,9 @@
 
 **Never miss a document renewal again.** LifeVault is a private, browser-only dashboard for your important personal documents: national ID, passport, driving licence, insurance, vehicle papers and bills. It tracks expiry dates, reminds you before they fall due, and keeps scanned copies on your device, encrypted with your PIN.
 
-**Live:** https://farhana8989.github.io/lifevault/
+**Live (beta):** https://farhana8989.github.io/lifevault/
+
+> 🧪 **LifeVault is in beta.** You may find rough edges. Make encrypted backups regularly and keep your original documents or another copy. Feedback is very welcome: [open an issue](https://github.com/Farhana8989/lifevault/issues/new), but never include document numbers or personal details.
 
 <p align="center">
   <img src="assets/screenshots/lifevault-demo.gif" alt="Demo: the dashboard, the document list, and a passport with its number revealed" width="760">

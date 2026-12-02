@@ -38,6 +38,7 @@ export async function render(container) {
       el('div', { class: 'page-header' },
         el('div', {}, el('h1', { text: t('settings.title') })),
       ),
+      betaPanel(),
       appPanel(),
       languagePanel(language),
       securityPanel(lockMinutes),
@@ -45,6 +46,24 @@ export async function render(container) {
       familyPanel(documents, members, rerender),
       reminderPanel(),
     ),
+  );
+}
+
+// --- Beta notice -----------------------------------------------------------
+
+const FEEDBACK_URL = 'https://github.com/Farhana8989/lifevault/issues/new';
+
+function betaPanel() {
+  return el('section', { class: 'panel' },
+    el('h2', { text: t('settings.beta.title') }),
+    el('p', { class: 'muted', text: t('settings.beta.text') }),
+    el('div', { class: 'btn-row' },
+      el('a', {
+        class: 'btn btn-secondary', href: FEEDBACK_URL, target: '_blank', rel: 'noopener noreferrer',
+        text: t('settings.beta.feedback'),
+      }),
+    ),
+    el('p', { class: 'field-hint', text: t('settings.beta.hint') }),
   );
 }
 

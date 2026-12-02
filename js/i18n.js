@@ -146,6 +146,11 @@ const STRINGS = {
     'common.backDocs': 'Back to documents',
 
     'settings.title': 'Settings',
+    'app.beta': 'Beta',
+    'settings.beta.title': 'Beta version',
+    'settings.beta.text': 'LifeVault is in beta, so you may find rough edges. Make an encrypted backup regularly, and keep the original documents or another copy too.',
+    'settings.beta.feedback': 'Send feedback',
+    'settings.beta.hint': 'Opens GitHub in a new tab. Never include document numbers or personal details in feedback.',
     'settings.security.title': 'Security',
     'settings.security.text': 'Documents are encrypted with your PIN. They lock when the app is idle, and you can lock them now.',
     'settings.lockAfter': 'Lock after',
@@ -416,6 +421,11 @@ const STRINGS = {
     'common.backDocs': 'নথিতে ফিরে যান',
 
     'settings.title': 'সেটিংস',
+    'app.beta': 'বেটা',
+    'settings.beta.title': 'বেটা সংস্করণ',
+    'settings.beta.text': 'LifeVault এখন বেটা পর্যায়ে, তাই কিছু ত্রুটি থাকতে পারে। নিয়মিত এনক্রিপ্ট করা ব্যাকআপ রাখুন, আর আসল নথি বা অন্য একটি কপিও সংরক্ষণ করুন।',
+    'settings.beta.feedback': 'মতামত পাঠান',
+    'settings.beta.hint': 'নতুন ট্যাবে GitHub খুলবে। মতামতে কখনো নথির নম্বর বা ব্যক্তিগত তথ্য লিখবেন না।',
     'settings.security.title': 'নিরাপত্তা',
     'settings.security.text': 'আপনার PIN দিয়ে নথি এনক্রিপ্ট করা থাকে। অ্যাপ নিষ্ক্রিয় থাকলে এটি লক হয়ে যায়, আপনি চাইলে এখনই লক করতে পারেন।',
     'settings.lockAfter': 'এই সময় পরে লক করুন',

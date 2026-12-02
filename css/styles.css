@@ -69,6 +69,18 @@ h1 { font-size: 1.5rem; line-height: 1.2; margin: 0 0 8px; }
 p { margin: 0 0 12px; }
 .muted { color: var(--muted); }
 .brand { font-weight: 650; letter-spacing: -0.01em; color: var(--text); }
+.beta-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
 
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
